@@ -230,9 +230,6 @@ class Agent:
         # הסתברות יורדת - 100% ב-0 מאמרים, 10% ב-9 מאמרים
         return 1.0 - (current_load * 0.1)
 
-    def can_join_new_paper(self) -> bool:
-        """Check if agent has capacity for another paper."""
-        return len(self.current_papers) < self.max_concurrent_papers
 
     def update_cumulative_utility(self, paper_id: int, final_position: int, discount_factor: float = 0.0):
         """

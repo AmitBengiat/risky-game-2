@@ -38,7 +38,7 @@ class Main:
 
         # Create simulator with default parameters
         sim = Simulator(
-            n_agents=10000,
+            n_agents=100,
             n_steps=360,
             papers_per_round_min=0,
             papers_per_round_max=100,
@@ -76,7 +76,7 @@ class Main:
 
         # Define parameter ranges to explore
         param_ranges = {
-            'n_agents': [10, 20, 30],
+            'n_agents': [50, 100, 200],
             'exploration_mean': [0.2, 0.5, 0.8],
             'lambda_friendship': [2.0, 3.0, 4.0],
             'max_clique_size': [3, 5, 7]
