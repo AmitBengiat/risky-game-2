@@ -151,7 +151,7 @@ class Agent:
         best_pos = None
         best_gain = 0.0
 
-        # בוחנים את כל המיקומים ה"טובים יותר" (j' < j)
+        # Examine all the "better" locations (j' < j)
         for better_position in range(my_position):
             new_utility = finish_utility * pos_utils[better_position]
             gain = new_utility - current_utility
