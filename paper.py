@@ -16,7 +16,9 @@ class Paper:
     def __init__(self,
                  paper_id: int,
                  author_ids: Set[int],
-                 duration_weeks: int):
+                 duration_weeks: int,
+                 max_reduce_factor: float = 0.2,
+                 max_initial_reduce: float = 0.25):
         """
         Initialize a paper collaboration.
 
@@ -24,6 +26,8 @@ class Paper:
             paper_id: Unique identifier for the paper
             author_ids: Set of author agent IDs
             duration_weeks: Expected duration in weeks
+            max_reduce_factor: Maximum factor for position utility reduction (default 0.2)
+            max_initial_reduce: Maximum initial reduction for first position (default 0.25, i.e., 1/4)
         """
         self.paper_id = paper_id
         self.author_ids = set(author_ids)
@@ -31,6 +35,8 @@ class Paper:
         self.current_week = 0
         self.is_completed = False
         self.is_terminated = False
+        self.max_reduce_factor = max_reduce_factor
+        self.max_initial_reduce = max_initial_reduce
 
         # Track contributions
         self.contributions: Dict[int, float] = {aid: 0.0 for aid in author_ids}
@@ -54,8 +60,8 @@ class Paper:
             utility_finish = np.random.uniform(10, 100)
 
             # Position utilities (decreasing with position)
-            reduce_factor = random.random() * 0.2
-            initial_reduce = random.random() / 4
+            reduce_factor = random.random() * self.max_reduce_factor
+            initial_reduce = random.random() * self.max_initial_reduce
             position_utilities = [
                 (1 - random.random() * initial_reduce) / (i + 1 + reduce_factor)
                 for i in range(n_authors)
@@ -142,10 +148,10 @@ class Paper:
                 )
                 self.chicken_contributions[agent_id] += added_value
 
-        # בשלב הזה:
-        # - אם המאמר הושלם: כבר עשינו return קודם.
-        # - אם היה ultimatum 'terminated': כבר יש status='terminated'.
-        # - אחרת: המאמר פשוט ממשיך → 'ongoing'.
+        # At this stage:
+        # - If the paper was completed: we already returned earlier.
+        # - If there was an ultimatum 'terminated': we already have status='terminated'.
+        # - Otherwise: the paper simply continues → 'ongoing'.
         if 'status' not in step_result:
             step_result['status'] = 'ongoing'
 

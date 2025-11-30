@@ -21,14 +21,12 @@ class Main:
     DATA_PATH = os.path.join(os.path.dirname(__file__), "data")
 
     def __init__(self):
-        """Initialize main runner."""
-        self._prepare_directories()
-        self.timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
-    def _prepare_directories(self):
-        """Create necessary directories if they don't exist."""
+        """Initialize main runner and create necessary directories."""
+        # Create necessary directories if they don't exist
         for path in [self.RESULTS_PATH, self.DATA_PATH]:
             os.makedirs(path, exist_ok=True)
+
+        self.timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     def run_single_simulation(self):
         """Run a single simulation with default parameters."""
@@ -46,7 +44,8 @@ class Main:
             lambda_clique=3.0,
             max_clique_size=5,
             exploration_mean=0.5,
-            exploration_std=0.2
+            exploration_std=0.2,
+            rate_per_agent=0.001
         )
 
         # Run simulation
@@ -88,7 +87,8 @@ class Main:
             'papers_per_round_min': 1,
             'papers_per_round_max': 3,
             'lambda_clique': 3.0,
-            'exploration_std': 0.2
+            'exploration_std': 0.2,
+            'rate_per_agent': 0.001
         }
 
         # Generate all parameter combinations
@@ -151,7 +151,8 @@ class Main:
             lambda_clique=3.0,
             max_clique_size=6,
             exploration_mean=0.5,
-            exploration_std=0.3
+            exploration_std=0.3,
+            rate_per_agent=0.001
         )
 
         results = sim.run()
@@ -300,15 +301,15 @@ class Main:
     def _convert_for_json(self, obj):
         """
         Convert numpy / complex types to JSON-safe types.
-        עובד רק על הייצוא, לא משנה כלום בלוגיקה של הסימולציה.
+        Works only on export, doesn't change anything in the simulation logic.
         """
         import numpy as np
 
-        # None נשאר None
+        # None stays None
         if obj is None:
             return None
 
-        # כל הסוגים הסקלריים של numpy (int64, float64, bool_ וכו')
+        # All numpy scalar types (int64, float64, bool_, etc.)
         if isinstance(obj, np.generic):
             if isinstance(obj, np.integer):
                 return int(obj)
@@ -316,18 +317,18 @@ class Main:
                 return float(obj)
             if isinstance(obj, np.bool_):
                 return bool(obj)
-            # fallback כללי
+            # General fallback
             return obj.item()
 
-        # מערכים של numpy -> list רגיל (ואז נריץ המרה על כל איבר)
+        # Numpy arrays -> regular list (then run conversion on each item)
         if isinstance(obj, np.ndarray):
             return self._convert_for_json(obj.tolist())
 
-        # dict – להמיר גם מפתחות וגם ערכים
+        # dict – convert both keys and values
         if isinstance(obj, dict):
             new_dict = {}
             for key, value in obj.items():
-                # המרת key לנורמלי
+                # Convert key to normal type
                 if isinstance(key, np.generic):
                     key = self._convert_for_json(key)
                 elif not isinstance(key, (str, int, float, bool)) and key is not None:
@@ -336,11 +337,11 @@ class Main:
                 new_dict[key] = self._convert_for_json(value)
             return new_dict
 
-        # רשימות / טאפלים / סטים – נמיר לרשימה של פריטים ממופים
+        # Lists / tuples / sets – convert to list of mapped items
         if isinstance(obj, (list, tuple, set)):
             return [self._convert_for_json(item) for item in obj]
 
-        # כל השאר – להשאיר כמו שהוא (str, int רגיל, float רגיל וכו')
+        # Everything else – keep as is (regular str, int, float, etc.)
         return obj
 
     def run_all(self):

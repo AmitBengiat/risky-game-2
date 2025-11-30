@@ -22,8 +22,8 @@ class Agent:
                  id: int,
                  contribute_willing_mean: float,
                  contribute_willing_std: float,
-                 exploration_rate: float = 0.5,
-                 max_concurrent_papers: int = 3):
+                 exploration_rate: float,
+                 max_concurrent_papers: int):
         """
         Initialize an agent with extended parameters.
 
@@ -56,10 +56,16 @@ class Agent:
     @staticmethod
     def random(id: int,
                agent_count: int,
-               exploration_rate_mean: float = 0.5,
-               exploration_rate_std: float = 0.2) -> 'Agent':
+               exploration_rate_mean: float,
+               exploration_rate_std: float) -> 'Agent':
         """
         Generate a random agent with extended parameters.
+
+        Args:
+            id: Unique identifier for the agent
+            agent_count: Total number of agents in the simulation
+            exploration_rate_mean: Mean exploration rate
+            exploration_rate_std: Standard deviation of exploration rate
         """
         contribute_willing_mean = random.random() * 10
         exploration_rate = np.clip(np.random.normal(exploration_rate_mean, exploration_rate_std), 0, 1)
@@ -120,8 +126,14 @@ class Agent:
         """
         Make contribution to a specific paper.
 
+        Uses a normal distribution to model the variability in agent contributions.
+        This reflects real-world scenarios where an agent's contribution varies
+        around their mean willingness due to factors like time constraints,
+        motivation fluctuations, and competing priorities. The standard deviation
+        captures the agent's consistency in contributions.
+
         Returns:
-            The contribution amount
+            The contribution amount (non-negative)
         """
         if paper_id not in self.current_papers:
             return 0.0
@@ -136,7 +148,15 @@ class Agent:
                                population) -> int:
         """
         Decide whether to issue an ultimatum, and to which better position,
-        based only on my own potential gain (בהתאם למודל התיאורטי).
+        based only on the agent's own potential gain (according to the theoretical model).
+
+        Args:
+            paper_id: ID of the paper in question
+            author_list: Current author ordering
+            population: Reference to the population
+
+        Returns:
+            Target position for ultimatum, or NO_GAME_VAL if no ultimatum issued
         """
         if paper_id not in self.current_papers:
             return Agent.NO_GAME_VAL
@@ -151,7 +171,7 @@ class Agent:
         best_pos = None
         best_gain = 0.0
 
-        # Examine all the "better" locations (j' < j)
+        # Examine all the "better" positions (j' < j)
         for better_position in range(my_position):
             new_utility = finish_utility * pos_utils[better_position]
             gain = new_utility - current_utility
@@ -159,13 +179,13 @@ class Agent:
                 best_gain = gain
                 best_pos = better_position
 
-        # אין מיקום שנותן רווח → לא מנפיקים אולטימטום
+        # No position that provides gain → don't issue ultimatum
         if best_pos is None or best_gain <= 0:
             return Agent.NO_GAME_VAL
 
-        # אפשר להכניס כאן "סף רווח" כדי לא להנפיק על שיפור זניח
+        # Here we can introduce a "gain threshold" to avoid issuing ultimatum for negligible improvement
         contribution = self.contributions_by_paper.get(paper_id, 0.0)
-        threshold = 1.0 * (contribution + 1e-6)  # סף קטן, אפשר לכוונן
+        threshold = 1.0 * (contribution + 1e-6)  # Small threshold, can be tuned
         if best_gain <= threshold:
             return Agent.NO_GAME_VAL
 
@@ -221,31 +241,44 @@ class Agent:
 
         return current_utility > contribution
 
-    # צריך להוסיף ב-agent.py:
-    def get_join_probability(self) -> float:
-        """Calculate probability of joining based on current load."""
+    # Note: This method needs to be added to agent.py
+    def get_join_probability(self, load_penalty_factor: float) -> float:
+        """
+        Calculate probability of joining based on current load.
+
+        Args:
+            load_penalty_factor: Factor that determines how much each additional
+                                paper reduces join probability (e.g., 0.1 means
+                                10% reduction per paper)
+
+        Returns:
+            Probability of joining (0.0 to 1.0)
+        """
         current_load = len(self.current_papers)
         if current_load >= self.max_concurrent_papers:
             return 0.0
-        # הסתברות יורדת - 100% ב-0 מאמרים, 10% ב-9 מאמרים
-        return 1.0 - (current_load * 0.1)
+        # Probability decreases - 100% at 0 papers, reduced by load_penalty_factor for each paper
+        # For example with factor 0.1: 100% at 0 papers, 90% at 1 paper, 80% at 2 papers, etc.
+        return max(0.0, 1.0 - (current_load * load_penalty_factor))
 
-
-    def update_cumulative_utility(self, paper_id: int, final_position: int, discount_factor: float = 0.0):
+    def update_cumulative_utility(self, paper_id: int, final_position: int, time_elapsed: float, discount_rate: float):
         """
         Update cumulative utility after paper completion.
 
         Args:
             paper_id: The completed paper
             final_position: Final position in author list (0-indexed)
-            discount_factor: Time discount factor
+            time_elapsed: Time elapsed since paper started (e.g., in rounds/steps)
+            discount_rate: Annual/period discount rate (e.g., 0.05 for 5% per period)
         """
         if paper_id not in self.utilities_by_paper:
             return
 
         utilities = self.utilities_by_paper[paper_id]
         paper_utility = utilities['finish'] * utilities['positions'][final_position]
-        discounted_utility = paper_utility / (1 + discount_factor)
+
+        # Apply time-based discounting: utility / (1 + discount_rate)^time_elapsed
+        discounted_utility = paper_utility / ((1 + discount_rate) ** time_elapsed)
 
         self.total_utility += discounted_utility
 

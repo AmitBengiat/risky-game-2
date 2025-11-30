@@ -17,15 +17,16 @@ class Simulator:
     """
 
     def __init__(self,
-                 n_agents: int = 10,
-                 n_steps: int = 100,
-                 papers_per_round_min: int = 1,
-                 papers_per_round_max: int = 3,
-                 lambda_friendship: float = 3.0,
-                 lambda_clique: float = 3.0,
-                 max_clique_size: int = 6,
-                 exploration_mean: float = 0.5,
-                 exploration_std: float = 0.2):
+                 n_agents: int,
+                 n_steps: int,
+                 papers_per_round_min: int,
+                 papers_per_round_max: int,
+                 lambda_friendship: float,
+                 lambda_clique: float,
+                 max_clique_size: int,
+                 exploration_mean: float,
+                 exploration_std: float,
+                 rate_per_agent: float):
         """
         Initialize the extended simulator.
 
@@ -39,6 +40,7 @@ class Simulator:
             max_clique_size: Maximum allowed clique size
             exploration_mean: Mean exploration rate for agents
             exploration_std: Standard deviation of exploration rate
+            rate_per_agent: Rate of papers per researcher per step (can be tuned in experiments)
         """
         self.n_agents = n_agents
         self.n_steps = n_steps
@@ -46,6 +48,7 @@ class Simulator:
         self.papers_per_round_max = papers_per_round_max
         self.lambda_clique = lambda_clique
         self.max_clique_size = max_clique_size
+        self.rate_per_agent = rate_per_agent
 
         # Create population with network and initial papers
         self.population = Population.create_random_population(
@@ -94,9 +97,9 @@ class Simulator:
     def _run_single_step(self):
         step_data = {'step': self.current_step}
 
-        # נגדיר קצב מאמרים פר חוקר פר צעד
-        rate_per_agent = 0.001  # אפשר לכייל בניסויים
-        dynamic_max_papers = max(1, int(rate_per_agent * self.n_agents))
+        # We define a rate of papers per researcher per step
+        # Can be calibrated in experiments
+        dynamic_max_papers = max(1, int(self.rate_per_agent * self.n_agents))
 
         new_paper_ids = self.population.form_new_cliques(
             lambda_k=self.lambda_clique,
@@ -170,7 +173,8 @@ class Simulator:
                 'n_agents': self.n_agents,
                 'n_steps': self.n_steps,
                 'papers_per_round': f"{self.papers_per_round_min}-{self.papers_per_round_max}",
-                'max_clique_size': self.max_clique_size
+                'max_clique_size': self.max_clique_size,
+                'rate_per_agent': self.rate_per_agent
             },
             'summary': {
                 'total_papers_started': (len(self.population.completed_papers) +
@@ -242,7 +246,8 @@ class Simulator:
                 'accepted': 0,
                 'withdrawn': 0,
                 'terminated': 0,
-                'acceptance_rate': 0
+                'acceptance_rate': 0,
+                'termination_rate': 0
             }
 
         # Count outcomes
@@ -265,7 +270,7 @@ class MultiSimulator:
     Run multiple simulations with different configurations for parameter studies.
     """
 
-    def __init__(self, n_simulations: int = 10):
+    def __init__(self, n_simulations: int):
         """
         Initialize multi-simulator.
 

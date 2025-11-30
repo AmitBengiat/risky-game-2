@@ -116,26 +116,26 @@ class Network:
     def get_reachable_agents(self, agent_id: int) -> Dict[int, float]:
         """
         Get all reachable agents with path strengths using a single-source
-        shortest path computation (יעיל משמעותית).
+        shortest path computation (significantly more efficient).
         """
         reachable: Dict[int, float] = {}
 
-        # אם לסוכן אין צומת בגרף (לא אמור לקרות, אבל ליתר ביטחון)
+        # If the agent doesn't have a node in the graph (shouldn't happen, but for safety)
         if agent_id not in self.friendship_graph:
             return reachable
 
         try:
-            # כל המסלולים הקצרים ביותר מ-agent_id לכל שאר הצמתים
+            # All shortest paths from agent_id to all other nodes
             paths = nx.single_source_shortest_path(self.friendship_graph, agent_id)
         except Exception:
-            # אם יש איזו בעיה בגרף
+            # If there's some problem with the graph
             return reachable
 
         for other_id, path in paths.items():
             if other_id == agent_id:
-                continue  # מדלגים על self
+                continue  # Skip self
 
-            # מחשבים את מכפלת המשקולות לאורך המסלול
+            # Calculate the product of weights along the path
             strength = 1.0
             if len(path) < 2:
                 continue

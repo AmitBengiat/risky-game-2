@@ -15,17 +15,19 @@ class Population:
     Extended population class managing agents and network-based collaborations.
     """
 
-    def __init__(self, agents: List[Agent], network: Network):
+    def __init__(self, agents: List[Agent], network: Network, discount_rate: float = 0.05):
         """
         Initialize population with agents and network.
 
         Args:
             agents: List of agents
             network: Network object managing friendships and collaborations
+            discount_rate: Discount rate for time-based utility discounting (default 0.05)
         """
         self.agents = agents
         self.network = network
         self.agent_dict = {agent.get_id(): agent for agent in agents}
+        self.discount_rate = discount_rate
 
         # Track active and finished papers
         self.active_papers: Dict[int, Paper] = {}
@@ -39,7 +41,8 @@ class Population:
                                  exploration_std: float = 0.2,
                                  initial_papers: bool = True,
                                  lambda_clique: float = 3.0,
-                                 max_clique_size: int = 6) -> 'Population':
+                                 max_clique_size: int = 6,
+                                 discount_rate: float = 0.05) -> 'Population':
         """
         Create a random population with initialized network and optional initial cliques.
 
@@ -51,6 +54,7 @@ class Population:
             initial_papers: Whether to form initial collaboration cliques
             lambda_clique: Poisson parameter for initial clique sizes
             max_clique_size: Maximum initial clique size
+            discount_rate: Discount rate for time-based utility discounting
 
         Returns:
             Initialized Population object with network and possibly initial papers
@@ -66,8 +70,8 @@ class Population:
         network = Network(n_agents)
         network.initialize_friendship_network(lambda_degree=lambda_friendship)
 
-        # Create population
-        population = Population(agents, network)
+        # Create population with discount rate
+        population = Population(agents, network, discount_rate)
 
         # Form initial collaboration cliques if requested (as specified in paper)
         if initial_papers and n_agents >= 2:
@@ -108,7 +112,7 @@ class Population:
         """
         new_paper_ids = []
 
-        # ממשיך ליצור קליקות כל עוד יש חוקרים זמינים
+        # Continue creating cliques as long as there are available researchers
         while True:
             # Get available agents
             available_agents = [agent for agent in self.agents if agent.can_join_new_paper()]
@@ -121,13 +125,13 @@ class Population:
             if len(new_paper_ids) >= max_papers_per_round:
                 break
 
-            # בחר initiator - העדף idle
+            # Choose initiator - prefer idle agents
             idle_agents = [agent for agent in available_agents if agent.is_idle()]
 
             if idle_agents:
                 initiator = random.choice(idle_agents)
             else:
-                # אם אין idle, קח מישהו זמין
+                # If no idle agents, take any available
                 initiator = random.choice(available_agents)
 
             clique = self._form_single_clique(
@@ -138,10 +142,10 @@ class Population:
                 paper_id = self._create_paper_from_clique(clique)
                 new_paper_ids.append(paper_id)
             else:
-                # אם לא הצלחנו ליצור קליקה, ננסה עם initiator אחר
-                # אבל נוותר אחרי כמה נסיונות כדי למנוע לולאה אינסופית
+                # If we couldn't create a clique, try with another initiator
+                # But give up after a few attempts to prevent infinite loop
                 if len([a for a in available_agents if a not in [initiator]]) < 2:
-                    break  # אין מספיק חוקרים אחרים
+                    break  # Not enough other researchers
 
         return new_paper_ids
 
@@ -326,8 +330,10 @@ class Population:
         # Determine paper duration (8-88 weeks, uniform distribution)
         duration = random.randint(8, 88)
 
-        # Create Paper object
-        paper = Paper(paper_id, clique, duration)
+        # Create Paper object with default parameters for utility reduction factors
+        paper = Paper(paper_id, clique, duration,
+                     max_reduce_factor=0.2,
+                     max_initial_reduce=0.25)
 
         # Register paper with each agent
         for agent_id in clique:
@@ -384,7 +390,13 @@ class Population:
         author_list = paper.get_author_list()
         for position, agent_id in enumerate(author_list):
             agent = self.get_by_id(agent_id)
-            agent.update_cumulative_utility(paper_id, position)
+            # Pass time_elapsed (weeks the paper took) and the discount rate
+            agent.update_cumulative_utility(
+                paper_id,
+                position,
+                time_elapsed=paper.current_week,
+                discount_rate=self.discount_rate
+            )
             agent.leave_paper(paper_id)
 
         # Update network (strengthen friendships)
