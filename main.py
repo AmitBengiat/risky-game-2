@@ -67,116 +67,113 @@ class Main:
 
         return results
 
-    def run_parameter_study(self):
-        """Run parameter sweep study to explore parameter effects."""
+    def run_multi_simulation(self):
+        """
+        Run the same simulation k times and save an aggregated result.
+        """
         print("\n" + "=" * 50)
-        print("Running Parameter Study")
+        print("Running Multi Simulation")
         print("=" * 50)
 
-        # Define parameter ranges to explore
-        param_ranges = {
-            'n_agents': [50, 100, 200],
-            'exploration_mean': [0.2, 0.5, 0.8],
-            'lambda_friendship': [2.0, 3.0, 4.0],
-            'max_clique_size': [3, 5, 7]
-        }
-
-        # Fixed parameters for all runs
-        fixed_params = {
-            'n_steps': 100,
-            'papers_per_round_min': 1,
-            'papers_per_round_max': 3,
-            'lambda_clique': 3.0,
-            'exploration_std': 0.2,
-            'rate_per_agent': 0.001
-        }
-
-        # Generate all parameter combinations
-        all_params = []
-        import itertools
-        param_names = list(param_ranges.keys())
-        param_values = list(param_ranges.values())
-
-        for combo in itertools.product(*param_values):
-            params = dict(zip(param_names, combo))
-            params.update(fixed_params)
-            all_params.append(params)
-
-        print(f"Running {len(all_params)} parameter combinations...")
-        print(f"Each with 5 repetitions = {len(all_params) * 5} total simulations")
+        # Request k from user
+        while True:
+            try:
+                k_str = input("Enter number of simulations to run (k): ")
+                k = int(k_str)
+                if k <= 0:
+                    raise ValueError
+                break
+            except ValueError:
+                print("Please enter a positive integer for k.")
 
         all_results = []
 
-        # Run simulations for each parameter combination
-        for i, params in enumerate(all_params):
-            print(f"\nParameter set {i + 1}/{len(all_params)}: {params}")
+        for i in range(k):
+            print(f"\n--- Simulation {i + 1}/{k} ---")
 
-            set_results = []
-            for rep in range(5):
-                print(f"  Repetition {rep + 1}/5")
-                sim = Simulator(**params)
-                results = sim.run()
-                set_results.append(results)
+            # Same config as run_single_simulation
+            sim = Simulator(
+                n_agents=100,
+                n_steps=360,
+                papers_per_round_min=0,
+                papers_per_round_max=100,
+                lambda_friendship=3.0,
+                lambda_clique=3.0,
+                max_clique_size=5,
+                exploration_mean=0.5,
+                exploration_std=0.2,
+                rate_per_agent=0.001,
+            )
 
-            # Aggregate results for this parameter set
-            aggregated = self._aggregate_simulation_results(set_results)
-            aggregated['parameters'] = params
-            all_results.append(aggregated)
+            results = sim.run()
+            all_results.append(results)
 
-        # Save all results
-        output_file = os.path.join(self.DATA_PATH, f"param_study_{self.timestamp}.pkl")
-        with open(output_file, 'wb') as f:
-            pickle.dump(all_results, f)
+        # Aggregation - average over all runs
+        aggregated = self._aggregate_multi_run_results(all_results)
 
-        print(f"\nParameter study results saved to: {output_file}")
-
-        # Generate comparative plots
-        self._generate_parameter_study_plots(all_results)
-
-        return all_results
-
-    def run_network_evolution_study(self):
-        """Study network evolution over time with longer simulation."""
-        print("\n" + "=" * 50)
-        print("Running Network Evolution Study")
-        print("=" * 50)
-
-        # Run longer simulation to observe network evolution
-        sim = Simulator(
-            n_agents=30,
-            n_steps=500,
-            papers_per_round_min=2,
-            papers_per_round_max=4,
-            lambda_friendship=3.0,
-            lambda_clique=3.0,
-            max_clique_size=6,
-            exploration_mean=0.5,
-            exploration_std=0.3,
-            rate_per_agent=0.001
+        # Save to file - same format as single (json)
+        output_file = os.path.join(
+            self.DATA_PATH, f"multi_sim_{k}_{self.timestamp}.json"
         )
+        with open(output_file, "w") as f:
+            json.dump(self._convert_for_json(aggregated), f, indent=2)
 
-        results = sim.run()
+        print(f"\nAggregated multi-simulation results saved to: {output_file}")
 
-        # Save results
-        output_file = os.path.join(self.DATA_PATH, f"network_evolution_{self.timestamp}.json")
-        with open(output_file, 'w') as f:
-            json.dump(self._convert_for_json(results), f, indent=2)
+        # Use same plot and summary functions as single
+        self._generate_single_simulation_plots(aggregated)
+        self._print_simulation_summary(aggregated)
 
-        print(f"\nResults saved to: {output_file}")
+        return aggregated
 
-        # Generate network evolution plots
-        ploter = Ploter()
-        ploter.plot_network_evolution(
-            results['history']['network_states'],
-            save_path=os.path.join(self.RESULTS_PATH, f"network_evolution_{self.timestamp}.pdf")
-        )
+    def _aggregate_multi_run_results(self, sim_results):
+        """
+        Aggregate k simulation results into a single 'fake single' result:
+        - Keep config from first run + add n_runs
+        - summary: average all numerical fields
+        - ultimatum_stats: average all numerical fields
+        - history / papers: take from first run (just to keep same structure as single)
+        """
+        if not sim_results:
+            raise ValueError("No simulation results to aggregate")
 
-        ploter.plot_friendship_snapshots(
-            results['history']['friendship_evolution'],
-            save_path=os.path.join(self.RESULTS_PATH, f"friendship_snapshots_{self.timestamp}.pdf")
-        )
+        k = len(sim_results)
 
-        return results
+        # config - same as single, with small field indicating how many runs
+        base_config = dict(sim_results[0].get("config", {}))
+        base_config["n_runs"] = k
+
+        # Averages for summary
+        summary_keys = sim_results[0]["summary"].keys()
+        summary_avg = {}
+        for key in summary_keys:
+            values = [r["summary"][key] for r in sim_results]
+            # If it's a number - calculate average, otherwise take first value
+            if isinstance(values[0], (int, float, np.number)):
+                summary_avg[key] = float(np.mean(values))
+            else:
+                summary_avg[key] = values[0]
+
+        # Averages for ultimatum_stats
+        ult_keys = sim_results[0]["ultimatum_stats"].keys()
+        ult_avg = {}
+        for key in ult_keys:
+            values = [r["ultimatum_stats"][key] for r in sim_results]
+            if isinstance(values[0], (int, float, np.number)):
+                ult_avg[key] = float(np.mean(values))
+            else:
+                ult_avg[key] = values[0]
+
+        aggregated = {
+            "config": base_config,
+            "summary": summary_avg,
+            # Take history and papers from first run - structure stays exactly like single
+            "history": sim_results[0]["history"],
+            "papers": sim_results[0]["papers"],
+            "ultimatum_stats": ult_avg,
+        }
+
+        return aggregated
 
     def _aggregate_simulation_results(self, sim_results):
         """
@@ -243,33 +240,6 @@ class Main:
                 save_path=os.path.join(self.RESULTS_PATH, f"ultimatum_analysis_{self.timestamp}.pdf")
             )
 
-    def _generate_parameter_study_plots(self, all_results):
-        """Generate plots for parameter study results."""
-        ploter = Ploter()
-
-        # Extract data for plotting
-        param_values = {}
-        metrics = {}
-
-        for result in all_results:
-            params = result['parameters']
-            for param, value in params.items():
-                if param not in param_values:
-                    param_values[param] = []
-                param_values[param].append(value)
-
-            for metric in ['completion_rate', 'avg_utility', 'network_density']:
-                if metric not in metrics:
-                    metrics[metric] = []
-                metrics[metric].append(result[metric]['mean'])
-
-        # Plot parameter effects
-        ploter.plot_parameter_effects(
-            param_values,
-            metrics,
-            save_path=os.path.join(self.RESULTS_PATH, f"param_effects_{self.timestamp}.pdf")
-        )
-
     def _print_simulation_summary(self, results):
         """Print summary of simulation results to console."""
         print("\n" + "=" * 50)
@@ -324,7 +294,7 @@ class Main:
         if isinstance(obj, np.ndarray):
             return self._convert_for_json(obj.tolist())
 
-        # dict – convert both keys and values
+        # dict - convert both keys and values
         if isinstance(obj, dict):
             new_dict = {}
             for key, value in obj.items():
@@ -337,57 +307,34 @@ class Main:
                 new_dict[key] = self._convert_for_json(value)
             return new_dict
 
-        # Lists / tuples / sets – convert to list of mapped items
+        # Lists / tuples / sets - convert to list of mapped items
         if isinstance(obj, (list, tuple, set)):
             return [self._convert_for_json(item) for item in obj]
 
-        # Everything else – keep as is (regular str, int, float, etc.)
+        # Everything else - keep as is (regular str, int, float, etc.)
         return obj
-
-    def run_all(self):
-        """Run all simulation studies."""
-        print("\n" + "=" * 60)
-        print("NETWORK CO-AUTHORSHIP MODEL - FULL SIMULATION SUITE")
-        print("=" * 60)
-
-        # Run single simulation
-        single_results = self.run_single_simulation()
-
-        # Run parameter study
-        param_results = self.run_parameter_study()
-
-        # Run network evolution study
-        evolution_results = self.run_network_evolution_study()
-
-        print("\n" + "=" * 60)
-        print("ALL SIMULATIONS COMPLETED")
-        print(f"Results saved in: {self.RESULTS_PATH}")
-        print(f"Data saved in: {self.DATA_PATH}")
-        print("=" * 60)
-
-        return {
-            'single': single_results,
-            'parameter_study': param_results,
-            'network_evolution': evolution_results
-        }
 
 
 if __name__ == "__main__":
     main = Main()
 
-    # Run specific simulation based on command line argument or run all
+    # Run specific simulation based on command line argument
     import sys
 
     if len(sys.argv) > 1:
-        if sys.argv[1] == "single":
+        option = sys.argv[1].lower()
+
+        if option == "single":
             main.run_single_simulation()
-        elif sys.argv[1] == "param":
-            main.run_parameter_study()
-        elif sys.argv[1] == "evolution":
-            main.run_network_evolution_study()
+        elif option in ("multi", "multy"):
+            # Run a Multi Simulation (k runs)
+            main.run_multi_simulation()
         else:
             print(f"Unknown option: {sys.argv[1]}")
-            print("Options: single, param, evolution, or no argument for all")
+            print("Options:")
+            print("  python main.py single   # Run a Single Simulation")
+            print("  python main.py multi    # Run a Multi Simulation (k runs)")
     else:
-        # Run all simulations
-        main.run_all()
+        print("Please choose mode:")
+        print("  python main.py single   # Run a Single Simulation")
+        print("  python main.py multi    # Run a Multi Simulation (k runs)")
