@@ -4,7 +4,6 @@ from typing import Dict, List, Optional
 import random
 import math
 
-
 # project imports
 from population import Population
 from network import Network
@@ -97,22 +96,26 @@ class Simulator:
     def _run_single_step(self):
         step_data = {'step': self.current_step}
 
-        # We define a rate of papers per researcher per step
-        # Can be calibrated in experiments
-        dynamic_max_papers = max(1, int(self.rate_per_agent * self.n_agents))
-
-        new_paper_ids = self.population.form_new_cliques(
-            lambda_k=self.lambda_clique,
-            max_clique_size=self.max_clique_size,
-            min_papers_per_round=0,
-            max_papers_per_round=dynamic_max_papers
-        )
-
-        step_data['new_papers'] = new_paper_ids
-
-        # Step all active papers forward
+        # Step all active papers forward FIRST
         paper_results = self.population.step_all_papers()
         step_data['paper_results'] = paper_results
+
+        # THEN form new cliques with newly available agents
+        n_idle = sum(1 for agent in self.population.agents if agent.is_idle())
+        n_available = sum(1 for agent in self.population.agents if agent.can_join_new_paper())
+
+        # New papers can only be initiated by idle researchers
+        if n_available >= 2 and n_idle >= 1:
+            new_paper_ids = self.population.form_new_cliques(
+                lambda_k=self.lambda_clique,
+                max_clique_size=self.max_clique_size,
+                min_papers_per_round=0,
+                max_papers_per_round=999999  # Effectively no limit
+            )
+            step_data['new_papers'] = new_paper_ids
+        else:
+            # Either not enough capacity, or no idle agents to seed new papers
+            step_data['new_papers'] = []
 
         # Record current state for analysis
         self._record_state()

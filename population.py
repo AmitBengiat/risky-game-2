@@ -75,20 +75,130 @@ class Population:
 
         # Form initial collaboration cliques if requested (as specified in paper)
         if initial_papers and n_agents >= 2:
-            # Determine number of initial papers (proportional to population size)
-            n_initial_papers = max(1, min(n_agents // 4, 5))
-
-            initial_paper_ids = population.form_new_cliques(
-                lambda_k=lambda_clique,
-                max_clique_size=max_clique_size,
-                min_papers_per_round=n_initial_papers,
-                max_papers_per_round=n_initial_papers
-            )
-
-            if initial_paper_ids:
-                print(f"Initialized with {len(initial_paper_ids)} collaboration cliques")
+            population._form_initial_cliques(lambda_clique, max_clique_size)
 
         return population
+
+    def _form_initial_cliques(self, lambda_clique: float, max_clique_size: int):
+        """
+        Form initial collaboration cliques. Start with about 80% of agents in cliques
+        to leave room for dynamic formation.
+
+        Args:
+            lambda_clique: Poisson parameter for clique sizes
+            max_clique_size: Maximum allowed clique size
+        """
+        # Start with 80% of agents in initial cliques
+        n_agents_to_assign = int(len(self.agents) * 0.8)
+
+        # Track which agents have been assigned to cliques
+        all_agent_ids = list(range(1, len(self.agents) + 1))
+        random.shuffle(all_agent_ids)  # Randomize who starts in cliques
+
+        agents_to_assign = set(all_agent_ids[:n_agents_to_assign])
+        unassigned_agents = set(agents_to_assign)
+        initial_paper_ids = []
+
+        while unassigned_agents:
+            # Pick a random unassigned agent as initiator
+            initiator_id = random.choice(list(unassigned_agents))
+            initiator = self.get_by_id(initiator_id)
+
+            # Determine clique size
+            X = np.random.poisson(lambda_clique)
+            target_size = min(max(X, 2), max_clique_size, len(unassigned_agents))
+
+            if target_size < 2 and len(unassigned_agents) == 1:
+                # Last agent alone - add to a random existing clique if possible
+                if initial_paper_ids:
+                    # Pick a random paper that hasn't reached max size
+                    for paper_id in random.sample(initial_paper_ids, len(initial_paper_ids)):
+                        paper = self.active_papers[paper_id]
+                        if len(paper.author_ids) < max_clique_size:
+                            # Add this agent to the paper
+                            paper.author_ids.add(initiator_id)
+                            new_size = len(paper.author_ids)
+
+                            # First create the utilities for the new agent
+                            paper.author_utilities[initiator_id] = {
+                                'finish': np.random.uniform(10, 100),
+                                'positions': []  # Will be set below
+                            }
+
+                            # Update position utilities for ALL agents in this paper
+                            for agent_id in paper.author_ids:
+                                agent = self.get_by_id(agent_id)
+                                # Regenerate position utilities for the new size
+                                paper.author_utilities[agent_id]['positions'] = [
+                                    (1 - random.random() * 0.25) / (i + 1 + random.random() * 0.2)
+                                    for i in range(new_size)
+                                ]
+                                # Update agent's utilities
+                                if agent_id == initiator_id:
+                                    # New agent needs full initialization
+                                    agent.join_paper(paper_id,
+                                                     paper.author_utilities[agent_id]['finish'],
+                                                     paper.author_utilities[agent_id]['positions'])
+                                    paper.contributions[agent_id] = 0.0
+                                    paper.chicken_contributions[agent_id] = 0.0
+                                else:
+                                    # Existing agents just need updated position utilities
+                                    agent.utilities_by_paper[paper_id]['positions'] = paper.author_utilities[agent_id][
+                                        'positions']
+
+                            unassigned_agents.remove(initiator_id)
+                            break
+                break
+
+            # Build clique starting with initiator
+            clique = {initiator_id}
+            unassigned_agents.remove(initiator_id)
+
+            # Add more members - only from the agents we want to assign initially
+            available_for_clique = [aid for aid in unassigned_agents if aid in agents_to_assign]
+
+            while len(clique) < target_size and available_for_clique:
+                # For initial cliques, use a simpler selection:
+                # 50% chance to pick based on friendship, 50% random
+                if random.random() < 0.5 and len(clique) > 0:
+                    # Try to pick someone connected to current clique members
+                    candidates_with_weights = []
+                    for candidate_id in available_for_clique:
+                        max_friendship = 0
+                        for member_id in clique:
+                            friendship = self.network.get_friendship_strength(member_id, candidate_id)
+                            max_friendship = max(max_friendship, friendship)
+                        if max_friendship > 0:
+                            candidates_with_weights.append((candidate_id, max_friendship))
+
+                    if candidates_with_weights:
+                        # Select proportionally to friendship
+                        candidates, weights = zip(*candidates_with_weights)
+                        probabilities = np.array(weights) / sum(weights)
+                        selected_id = np.random.choice(candidates, p=probabilities)
+                    else:
+                        # No friends available, pick randomly
+                        selected_id = random.choice(available_for_clique)
+                else:
+                    # Random selection
+                    selected_id = random.choice(available_for_clique)
+
+                clique.add(selected_id)
+                unassigned_agents.discard(selected_id)
+                available_for_clique.remove(selected_id)
+
+            # Create paper from this clique
+            if len(clique) >= 2:
+                paper_id = self._create_paper_from_clique(clique)
+                initial_paper_ids.append(paper_id)
+
+        n_agents_in_cliques = sum(len(self.active_papers[pid].author_ids) for pid in initial_paper_ids)
+        n_agents_free = len(self.agents) - n_agents_in_cliques
+
+        print(
+            f"Initialized {n_agents_in_cliques} agents (out of {len(self.agents)}) into {len(initial_paper_ids)} initial collaboration cliques")
+        print(f"Free agents available for new collaborations: {n_agents_free}")
+        print(f"Initial clique sizes: {[len(self.active_papers[pid].author_ids) for pid in initial_paper_ids]}")
 
     def get_by_id(self, agent_id: int) -> Optional[Agent]:
         """
@@ -109,30 +219,34 @@ class Population:
                          max_papers_per_round: int = 999999) -> List[int]:
         """
         Form new collaboration cliques - as many as possible from available agents.
+        New papers are always initiated by idle agents (agents with no active papers).
+        If there are no idle agents, no new papers are formed in this round.
         """
         new_paper_ids = []
+        consecutive_failures = 0  # Track consecutive failures
+        max_consecutive_failures = 10  # Give up after 10 failed attempts
 
         # Continue creating cliques as long as there are available researchers
         while True:
-            # Get available agents
+            # Get agents that still have capacity for additional papers
             available_agents = [agent for agent in self.agents if agent.can_join_new_paper()]
 
             # Need at least 2 agents for a paper
             if len(available_agents) < 2:
                 break
 
-            # Stop if we reached max papers (but with 999999 it won't happen)
+            # Stop if we reached max papers
             if len(new_paper_ids) >= max_papers_per_round:
                 break
 
-            # Choose initiator - prefer idle agents
+            # Choose initiator - MUST be idle (no active papers)
             idle_agents = [agent for agent in available_agents if agent.is_idle()]
 
-            if idle_agents:
-                initiator = random.choice(idle_agents)
-            else:
-                # If no idle agents, take any available
-                initiator = random.choice(available_agents)
+            # If there are no idle agents left, we stop forming new cliques this round
+            if not idle_agents:
+                break
+
+            initiator = random.choice(idle_agents)
 
             clique = self._form_single_clique(
                 initiator, available_agents, lambda_k, max_clique_size
@@ -141,11 +255,12 @@ class Population:
             if clique and len(clique) >= 2:
                 paper_id = self._create_paper_from_clique(clique)
                 new_paper_ids.append(paper_id)
+                consecutive_failures = 0  # Reset failure counter on success
             else:
-                # If we couldn't create a clique, try with another initiator
-                # But give up after a few attempts to prevent infinite loop
-                if len([a for a in available_agents if a not in [initiator]]) < 2:
-                    break  # Not enough other researchers
+                consecutive_failures += 1
+                # If we've failed too many times in a row, give up
+                if consecutive_failures >= max_consecutive_failures:
+                    break  # Stop trying to create papers
 
         return new_paper_ids
 
@@ -332,8 +447,8 @@ class Population:
 
         # Create Paper object with default parameters for utility reduction factors
         paper = Paper(paper_id, clique, duration,
-                     max_reduce_factor=0.2,
-                     max_initial_reduce=0.25)
+                      max_reduce_factor=0.2,
+                      max_initial_reduce=0.25)
 
         # Register paper with each agent
         for agent_id in clique:

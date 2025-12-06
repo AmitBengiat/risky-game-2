@@ -36,13 +36,13 @@ class Main:
 
         # Create simulator with default parameters
         sim = Simulator(
-            n_agents=100,
-            n_steps=360,
+            n_agents=10000,
+            n_steps=1565,
             papers_per_round_min=0,
             papers_per_round_max=100,
             lambda_friendship=3.0,
             lambda_clique=3.0,
-            max_clique_size=5,
+            max_clique_size=12,
             exploration_mean=0.5,
             exploration_std=0.2,
             rate_per_agent=0.001
@@ -93,8 +93,8 @@ class Main:
 
             # Same config as run_single_simulation
             sim = Simulator(
-                n_agents=100,
-                n_steps=360,
+                n_agents=200,
+                n_steps=1565,
                 papers_per_round_min=0,
                 papers_per_round_max=100,
                 lambda_friendship=3.0,
