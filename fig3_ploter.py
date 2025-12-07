@@ -10,6 +10,8 @@ The script produces one PNG image with three panels:
 (A) Ultimatum rate vs project duration
 (B) Ultimatum rate vs project completion
 (C) Ultimatum rate vs number of authors and position
+
+CORRECTED VERSION: Panels A and B now only show papers with up to 8 authors
 """
 
 import json
@@ -25,7 +27,7 @@ import matplotlib.pyplot as plt
 
 # Path to your JSON file (Windows path – note the raw string)
 JSON_PATH = Path(
-    r"C:\Users\AMIT\Desktop\risky-game-2\data\single_sim_20251207_234138.json"
+    r"C:\Users\AMIT\Desktop\risky-game-2\data\single_sim_20251207_234231.json"
 )
 
 # Bins for panel A (duration in months)
@@ -36,6 +38,9 @@ COMPLETION_BINS = np.arange(0, 100 + 1, 5)  # every 5%, ticks later at 10%
 
 # Maximum number of authors / positions to show in panel C
 MAX_AUTHORS_PANEL_C = 9
+
+# Maximum number of authors to show in panels A and B
+MAX_AUTHORS_PANELS_AB = 8
 
 # Colors for different numbers of authors (2–8) – tuned to look close to paper
 AUTHOR_COLORS = {
@@ -93,19 +98,26 @@ def extract_papers(data: dict):
 # ---------------------------------------------------------------------
 
 
-def compute_duration_curves(papers, duration_bins):
+def compute_duration_curves(papers, duration_bins, max_authors=8):
     """
     For each number of authors N and each duration bin (in months),
     compute the fraction of papers that had at least one ultimatum.
 
     Duration is taken from 'duration_weeks' and converted to months (weeks / 4).
     Papers without a valid duration are skipped.
+
+    CORRECTION: Only include papers with n_authors <= max_authors
     """
     by_n = defaultdict(list)
 
     # Group papers by number of authors
     for p in papers:
         n_authors = p["n_authors"]
+
+        # FILTER: Only include papers with up to max_authors
+        if n_authors > max_authors:
+            continue
+
         dur_weeks = p["duration_weeks"]
         if dur_weeks is None:
             continue
@@ -147,7 +159,7 @@ def compute_duration_curves(papers, duration_bins):
 # ---------------------------------------------------------------------
 
 
-def compute_completion_curves(papers, completion_bins):
+def compute_completion_curves(papers, completion_bins, max_authors=8):
     """
     For each number of authors N, compute a cumulative "raising an ultimatum rate"
     as a function of project completion percentage.
@@ -160,11 +172,18 @@ def compute_completion_curves(papers, completion_bins):
     For each completion bin x:
       rate(x) = fraction of papers for which the first ultimatum
                 occurred at or before x (cumulative rate).
+
+    CORRECTION: Only include papers with n_authors <= max_authors
     """
     by_n = defaultdict(list)
 
     for p in papers:
         n_authors = p["n_authors"]
+
+        # FILTER: Only include papers with up to max_authors
+        if n_authors > max_authors:
+            continue
+
         dur_weeks = p["duration_weeks"]
         if dur_weeks is None or dur_weeks <= 0:
             continue
@@ -273,8 +292,9 @@ def make_figure3_like(data):
     papers = extract_papers(data)
 
     # Compute statistics for panels A, B, C
-    duration_curves = compute_duration_curves(papers, DURATION_BINS_MONTHS)
-    completion_curves = compute_completion_curves(papers, COMPLETION_BINS)
+    # CORRECTION: Pass MAX_AUTHORS_PANELS_AB to limit panels A and B to 8 authors
+    duration_curves = compute_duration_curves(papers, DURATION_BINS_MONTHS, max_authors=MAX_AUTHORS_PANELS_AB)
+    completion_curves = compute_completion_curves(papers, COMPLETION_BINS, max_authors=MAX_AUTHORS_PANELS_AB)
     pos_matrix = compute_position_matrix(papers, max_authors=MAX_AUTHORS_PANEL_C)
 
     # Use serif font to match the paper
