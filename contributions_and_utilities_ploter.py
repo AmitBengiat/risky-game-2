@@ -1,6 +1,7 @@
 """
 Perfect recreation of Figure 2 from "Academic co-authorship is a risky game"
 Using simulation output JSON data.
+Modified version with Y-axis growing from bottom to top
 """
 
 import json
@@ -9,6 +10,9 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 import matplotlib.cm as cm
 from collections import defaultdict
+from scipy.ndimage import generic_filter
+import warnings
+warnings.filterwarnings('ignore')
 
 # Use serif font to match the paper
 plt.rcParams["font.family"] = "serif"
@@ -135,7 +139,100 @@ def value_to_index(v, grid_size):
     return idx
 
 
-def create_figure2_exact_replica(data):
+def apply_interpolation_method(rate_grid, method_name):
+    """Apply different interpolation/smoothing methods to the rate grid."""
+
+    if method_name == "normal":
+        # Original data, no interpolation needed beyond imshow
+        return rate_grid
+
+    elif method_name == "knn_3":
+        # K-Nearest Neighbors with k=3
+        def knn_filter(values):
+            # Get the k nearest non-zero values
+            center_idx = len(values) // 2
+            center_val = values[center_idx]
+
+            # Collect non-zero neighbors
+            neighbors = []
+            for i, v in enumerate(values):
+                if i != center_idx and v > 0:
+                    neighbors.append(v)
+
+            # If we have neighbors, use k=3 nearest
+            if len(neighbors) >= 3:
+                neighbors.sort(key=lambda x: abs(x - center_val))
+                return np.mean(neighbors[:3])
+            elif len(neighbors) > 0:
+                return np.mean(neighbors)
+            else:
+                return center_val
+
+        # Apply k-NN filter
+        smoothed = generic_filter(rate_grid, knn_filter, size=5, mode='nearest')
+        return smoothed
+
+    elif method_name == "matrix_factorization":
+        # Simple matrix smoothing using SVD-like approach
+        # This is a simplified version without sklearn
+        rows, cols = rate_grid.shape
+        smoothed = np.copy(rate_grid)
+
+        # Apply gaussian-like smoothing as approximation
+        kernel = np.array([[0.05, 0.1, 0.05],
+                          [0.1, 0.4, 0.1],
+                          [0.05, 0.1, 0.05]])
+
+        from scipy.ndimage import convolve
+        smoothed = convolve(rate_grid, kernel, mode='nearest')
+
+        # Keep original non-zero values stronger
+        mask = rate_grid > 0
+        smoothed[mask] = 0.7 * rate_grid[mask] + 0.3 * smoothed[mask]
+
+        return np.clip(smoothed, 0, 1)
+
+    elif method_name == "idw":
+        # Inverse Distance Weighting
+        rows, cols = rate_grid.shape
+        smoothed = np.zeros_like(rate_grid)
+
+        # Get non-zero points
+        non_zero_indices = np.where(rate_grid > 0)
+        if len(non_zero_indices[0]) == 0:
+            return rate_grid
+
+        for i in range(rows):
+            for j in range(cols):
+                if rate_grid[i, j] > 0:
+                    smoothed[i, j] = rate_grid[i, j]
+                else:
+                    # Calculate IDW for this point
+                    weights = []
+                    values = []
+
+                    for idx in range(len(non_zero_indices[0])):
+                        ii = non_zero_indices[0][idx]
+                        jj = non_zero_indices[1][idx]
+
+                        dist = np.sqrt((i-ii)**2 + (j-jj)**2)
+                        if dist > 0:
+                            weight = 1.0 / (dist ** 2)  # Inverse square distance
+                            weights.append(weight)
+                            values.append(rate_grid[ii, jj])
+
+                    if weights:
+                        total_weight = sum(weights)
+                        smoothed[i, j] = sum(w * v for w, v in zip(weights, values)) / total_weight
+
+        return smoothed
+
+    else:  # bilinear or other
+        # For bilinear, the interpolation parameter in imshow will handle it
+        return rate_grid
+
+
+def create_figure2_with_interpolation(data, interpolation="nearest", method_name="normal"):
     """Create a figure in the same style as Figure 2 in the paper."""
     if data is None:
         print("No data available.")
@@ -158,12 +255,12 @@ def create_figure2_exact_replica(data):
         )
 
     # Create figure similar to the paper layout
-    fig = plt.figure(figsize=(7.5, 3.0))
+    fig = plt.figure(figsize=(7.5, 3.5))  # Slightly taller to accommodate icons below
 
     positions = [
-        [0.08, 0.20, 0.25, 0.65],  # (a) two authors
-        [0.38, 0.20, 0.25, 0.65],  # (b) five authors
-        [0.68, 0.20, 0.25, 0.65],  # (c) eight authors
+        [0.08, 0.10, 0.25, 0.60],  # (a) two authors - moved DOWN
+        [0.38, 0.10, 0.25, 0.60],  # (b) five authors - moved DOWN
+        [0.68, 0.10, 0.25, 0.60],  # (c) eight authors - moved DOWN
     ]
 
     # Custom colormap similar to the paper (blue -> white -> red)
@@ -207,8 +304,7 @@ def create_figure2_exact_replica(data):
             contrib_idx = value_to_index(contrib_spec, grid_size)
             util_idx = value_to_index(util_spec, grid_size)
 
-            # Invert utility index so that visually high utility is nearer the bottom,
-            # as in the original figure.
+            # Invert utility index so 5 appears at bottom and 1 at top visually
             util_idx = (grid_size - 1) - util_idx
 
             count_grid[util_idx, contrib_idx] += 1.0
@@ -225,17 +321,19 @@ def create_figure2_exact_replica(data):
                 where=count_grid > 0,
             )
 
-        # Draw heatmap
-        # Extent [1, 5] for both axes: 1.0 to 5.0 with fine cells in between
+        # Apply interpolation method
+        processed_grid = apply_interpolation_method(rate_grid, method_name)
+
+        # Draw heatmap with specified interpolation
         im = ax.imshow(
-            rate_grid,
+            processed_grid,
             cmap=cmap_paper,
             vmin=0.0,
             vmax=1.0,
             aspect="auto",
-            origin="upper",
-            interpolation="nearest",
-            extent=[1.0, 5.0, 1.0, 5.0],
+            origin="upper",  # Back to "upper" for inverted Y
+            interpolation=interpolation,  # Use the passed interpolation parameter
+            extent=[1.0, 5.0, 5.0, 1.0],  # Changed extent to [xmin, xmax, ymax, ymin]
         )
         last_im = im
 
@@ -256,8 +354,10 @@ def create_figure2_exact_replica(data):
             spine.set_edgecolor("black")
             spine.set_linewidth(1.0)
 
-        # Axis labels
+        # Axis labels - move X label to top
         ax.set_xlabel("Contribution spectrum", fontsize=10)
+        ax.xaxis.set_label_position('top')  # Move X label to top
+
         if idx == 0:
             ax.set_ylabel(
                 "Utility from finishing\n"
@@ -269,38 +369,32 @@ def create_figure2_exact_replica(data):
         ticks = [1, 2, 3, 4, 5]
         tick_labels = ["1.0", "2.0", "3.0", "4.0", "5.0"]
 
+        # X-axis ticks on top
         ax.set_xticks(ticks)
         ax.set_xticklabels(tick_labels, fontsize=9)
+        ax.xaxis.tick_top()  # Move X ticks to top
 
-        # Show ticks at 1..5 but label them reversed so that 5.0 appears visually at bottom
+        # Y-axis ticks - positioning them correctly for inverted axis
+        # We want 5 at the bottom (position 5) and 1 at the top (position 1)
         ax.set_yticks(ticks)
-        ax.set_yticklabels(tick_labels[::-1], fontsize=9)
+        ax.set_yticklabels(tick_labels, fontsize=9)  # Normal labels because axis is already inverted
 
         ax.tick_params(axis="both", which="major", length=4, width=1, direction="out")
 
-        # Panel label and title (a/b/c) + number of authors
+        # Panel label (a/b/c) only - removed "X authors" text
         panel_label = chr(ord("a") + idx)
         ax.text(
             -0.25,
-            1.05,
+            1.15,  # Increased from 1.05 to accommodate moved plots
             f"({panel_label})",
             transform=ax.transAxes,
             fontsize=10,
             fontweight="bold",
             va="bottom",
         )
-        ax.text(
-            0.5,
-            1.05,
-            f"{n_authors} authors",
-            transform=ax.transAxes,
-            fontsize=10,
-            ha="center",
-            va="bottom",
-        )
 
         # Draw "authors" at the bottom using circles
-        y_pos = 0.8   # slightly below the 1.0 edge
+        y_pos = 5.5   # Below the heatmap (below y=5.0)
         x_center = 3.0
 
         if n_authors <= 3:
@@ -323,7 +417,7 @@ def create_figure2_exact_replica(data):
                 clip_on=False,
             )
             head = plt.Circle(
-                (x_pos, y_pos + 0.18),
+                (x_pos, y_pos + 0.18),  # Head above body
                 0.07,
                 color="black",
                 transform=ax.transData,
@@ -334,22 +428,23 @@ def create_figure2_exact_replica(data):
 
         # Keep the full [1,5] range visible
         ax.set_xlim(1.0, 5.0)
-        ax.set_ylim(5.0, 1.0)
+        ax.set_ylim(5.0, 1.0)  # Inverted Y limits (5 at bottom, 1 at top)
 
     # One shared horizontal colorbar for all subplots, at the top
     if last_im is not None:
-        # Manual axes for colorbar at the top center
-        cbar_ax = fig.add_axes([0.15, 0.87, 0.70, 0.06])
+        # Manual axes for colorbar - at the very top of the figure
+        cbar_ax = fig.add_axes([0.25, 0.88, 0.50, 0.03])  # Higher position, thinner bar
         cbar = fig.colorbar(
             last_im,
             cax=cbar_ax,
             orientation="horizontal",
         )
         cbar.set_ticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
-        cbar.set_ticklabels(["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"])
+        cbar.set_ticklabels(["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"], fontsize=8)  # Smaller font
         # Ticks on top side of the bar
         cbar.ax.xaxis.set_ticks_position("top")
         cbar.ax.xaxis.set_label_position("top")
+        cbar.ax.tick_params(labelsize=8)  # Smaller tick labels
 
     return fig, papers_by_size
 
@@ -357,31 +452,60 @@ def create_figure2_exact_replica(data):
 def main():
     """Main execution function."""
     print("=" * 60)
-    print("Figure 2 - Replica from Paper")
+    print("Figure 2 - Multiple Interpolation Versions")
     print("'Academic co-authorship is a risky game'")
     print("=" * 60)
 
-    data_file = r"C:\Users\AMIT\Desktop\risky-game-2\data\single_sim_20251205_003832.json"
+    data_file = r"C:\Users\AMIT\Desktop\risky-game-2\data\single_sim_20251205_004238.json"
     data = load_json_data(data_file)
 
-    fig, papers_data = create_figure2_exact_replica(data)
-
-    if fig is None:
+    if data is None:
+        print("No data available.")
         return
 
+    # Create output directory for all versions
     current_dir = Path.cwd()
+    output_dir = current_dir / "figure2_interpolations"
+    output_dir.mkdir(exist_ok=True)
+    print(f"\nCreating output directory: {output_dir}")
 
-    png_path = current_dir / "figure2_exact_replica.png"
-    pdf_path = current_dir / "figure2_exact_replica.pdf"
+    # Define interpolation methods
+    interpolation_methods = [
+        ("normal", "nearest"),  # Original method
+        ("bilinear", "bilinear"),
+        ("knn_3", "nearest"),  # K-NN will be handled with custom preprocessing
+        ("matrix_factorization", "bilinear"),  # Will be handled with custom preprocessing
+        ("idw", "bilinear")  # Will be handled with custom preprocessing
+    ]
 
-    fig.savefig(png_path, dpi=600, bbox_inches="tight", facecolor="white", edgecolor="none")
-    print(f"\nHigh-quality figure saved to: {png_path}")
+    for method_name, interpolation in interpolation_methods:
+        print(f"\nGenerating figure with {method_name} interpolation...")
 
-    fig.savefig(pdf_path, format="pdf", bbox_inches="tight", facecolor="white")
-    print(f"PDF version saved to: {pdf_path}")
+        # Create figure for this interpolation method
+        fig, papers_data = create_figure2_with_interpolation(
+            data,
+            interpolation=interpolation,
+            method_name=method_name
+        )
 
-    plt.show()
-    print("\nDone! Figure created.")
+        if fig is None:
+            continue
+
+        # Save with appropriate filename
+        png_path = output_dir / f"figure2_{method_name}.png"
+        pdf_path = output_dir / f"figure2_{method_name}.pdf"
+
+        fig.savefig(png_path, dpi=600, bbox_inches="tight", facecolor="white", edgecolor="none")
+        print(f"Saved: {png_path}")
+
+        fig.savefig(pdf_path, format="pdf", bbox_inches="tight", facecolor="white")
+        print(f"Saved: {pdf_path}")
+
+        plt.close(fig)  # Close figure to free memory
+
+    print("\n" + "=" * 60)
+    print(f"All figures created in: {output_dir}")
+    print("Done!")
 
 
 if __name__ == "__main__":

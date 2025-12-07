@@ -36,7 +36,7 @@ class Main:
 
         # Create simulator with default parameters
         sim = Simulator(
-            n_agents=10000,
+            n_agents=100,
             n_steps=1565,
             papers_per_round_min=0,
             papers_per_round_max=100,
