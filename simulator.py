@@ -71,9 +71,12 @@ class Simulator:
 
         self.current_step = 0
 
-    def run(self) -> Dict:
+    def run(self, progress_interval: int = 10) -> Dict:
         """
         Run the complete simulation.
+
+        Args:
+            progress_interval: Print progress every N steps. Set to 0 to disable progress printing.
 
         Returns:
             Dictionary with simulation results
@@ -84,8 +87,8 @@ class Simulator:
             self.current_step = step
             self._run_single_step()
 
-            # Print progress every 10 steps
-            if step % 10 == 0:
+            # Print progress based on interval (0 means no printing)
+            if progress_interval > 0 and step % progress_interval == 0:
                 print(f"Step {step}/{self.n_steps} - "
                       f"Active papers: {len(self.population.active_papers)}, "
                       f"Completed: {len(self.population.completed_papers)}, "

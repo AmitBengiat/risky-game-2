@@ -168,10 +168,6 @@ class Paper:
         Returns:
             Dictionary with ultimatum results or None if no ultimatum
         """
-        # Check if enough time has passed (at least 20% of paper duration)
-        min_weeks_for_ultimatum = int(self.duration_weeks * 0.2)
-        if self.current_week < min_weeks_for_ultimatum:
-            return None  # Too early for ultimatums
 
         # Randomly order authors for ultimatum consideration
         random_order = list(self.author_ids)
@@ -212,6 +208,7 @@ class Paper:
                         responses.append((other_id, accepts))
                         if not accepts:
                             all_accept = False
+                            break
 
                 ultimatum_result['responses'] = responses
 
