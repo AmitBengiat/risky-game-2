@@ -148,7 +148,7 @@ class Agent:
                                population) -> int:
         """
         Decide whether to issue an ultimatum, and to which better position,
-        based only on the agent's own potential gain (according to the theoretical model).
+        checking if all other agents would accept it before issuing (like in the old code).
 
         Args:
             paper_id: ID of the paper in question
@@ -168,28 +168,44 @@ class Agent:
 
         current_utility = finish_utility * pos_utils[my_position]
 
-        best_pos = None
-        best_gain = 0.0
-
         # Examine all the "better" positions (j' < j)
-        for better_position in range(my_position):
+        possible_positions_to_improve = range(my_position)
+
+        # Test each position by checking if all agents would agree
+        for better_position in possible_positions_to_improve:
+            # Calculate potential gain for self
             new_utility = finish_utility * pos_utils[better_position]
             gain = new_utility - current_utility
-            if gain > best_gain:
-                best_gain = gain
-                best_pos = better_position
 
-        # No position that provides gain → don't issue ultimatum
-        if best_pos is None or best_gain <= 0:
-            return Agent.NO_GAME_VAL
+            # Skip if no meaningful gain
+            if gain <= 0:
+                continue
 
-        # Here we can introduce a "gain threshold" to avoid issuing ultimatum for negligible improvement
-        contribution = self.contributions_by_paper.get(paper_id, 0.0)
-        threshold = 1.0 * (contribution + 1e-6)  # Small threshold, can be tuned
-        if best_gain <= threshold:
-            return Agent.NO_GAME_VAL
+            # Create hypothetical author list after chicken
+            author_list_after_chicken = Utils.author_list_after_chicken(
+                author_list=author_list,
+                chicken_agent=self._id,
+                new_position=better_position
+            )
 
-        return best_pos
+            # Check if all other agents would agree to this change
+            this_position_possible = True
+            for agent in population.agents:
+                if agent.get_id() != self._id and agent.get_id() in author_list:
+                    if not agent.would_accept_chicken_for_paper(
+                            paper_id=paper_id,
+                            author_list=author_list,
+                            author_list_after=author_list_after_chicken
+                    ):
+                        this_position_possible = False
+                        break
+
+            # If all agents would agree, issue ultimatum for this position
+            if this_position_possible:
+                return better_position
+
+        # No acceptable position found
+        return Agent.NO_GAME_VAL
 
     def would_accept_chicken_for_paper(self,
                                        paper_id: int,
@@ -197,6 +213,7 @@ class Agent:
                                        author_list_after: List[int]) -> bool:
         """
         Evaluate whether to accept another's chicken proposal for a paper.
+        Uses the same logic as the original code's agree_to_proposed_chicken.
         """
         if paper_id not in self.current_papers or self._id not in author_list:
             return True  # Not involved
@@ -214,11 +231,12 @@ class Agent:
         utilities = self.utilities_by_paper[paper_id]
         contribution = self.contributions_by_paper[paper_id]
 
-        # Calculate utility loss vs contribution invested
+        # Calculate utility loss vs contribution invested (like original code)
+        # Original: (personal_utility[old] - personal_utility[new]) * important_paper > contributed
         utility_loss = (utilities['positions'][my_position] -
                         utilities['positions'][my_new_position]) * utilities['finish']
 
-        return utility_loss <= contribution
+        return utility_loss > contribution
 
     def decide_withdraw_chicken_for_paper(self,
                                           paper_id: int,
