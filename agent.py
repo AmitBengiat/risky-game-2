@@ -6,6 +6,19 @@ from typing import List, Dict, Optional, Set, Tuple
 # project imports
 from utils import Utils
 
+# ============================================
+# GLOBAL CONFIGURATION PARAMETERS
+# ============================================
+# Modify these values to experiment with different scenarios
+
+# CONTRIBUTION PARAMETERS
+CONTRIBUTION_FACTOR = 1.0  # Multiply contribution ranges by this (1-5)
+CONTRIBUTION_MEAN_BASE = 10.0  # Base mean contribution willingness
+CONTRIBUTION_STD_BASE = 3.0  # Base standard deviation of contribution
+
+
+# ============================================
+
 
 class Agent:
     """
@@ -67,14 +80,17 @@ class Agent:
             exploration_rate_mean: Mean exploration rate
             exploration_rate_std: Standard deviation of exploration rate
         """
-        contribute_willing_mean = random.random() * 10
+        # Use global configuration for contribution parameters
+        contribute_willing_mean = random.random() * CONTRIBUTION_MEAN_BASE * CONTRIBUTION_FACTOR
+        contribute_willing_std = random.random() * CONTRIBUTION_STD_BASE * CONTRIBUTION_FACTOR
+
         exploration_rate = np.clip(np.random.normal(exploration_rate_mean, exploration_rate_std), 0, 1)
         max_concurrent_papers = min(10, np.random.poisson(5) + 1)  # At least 1
 
         agent = Agent(
             id=id,
             contribute_willing_mean=contribute_willing_mean,
-            contribute_willing_std=random.random() * 3,
+            contribute_willing_std=contribute_willing_std,
             exploration_rate=exploration_rate,
             max_concurrent_papers=max_concurrent_papers
         )

@@ -9,25 +9,49 @@ from network import Network
 from paper import Paper
 from utils import Utils
 
+# ============================================
+# GLOBAL CONFIGURATION PARAMETERS
+# ============================================
+# Modify these values to experiment with different scenarios
+
+# UTILITY PARAMETERS
+UTILITY_FACTOR = 1.0  # Multiply utility ranges by this (1-5)
+UTILITY_FINISH_MIN_BASE = 10.0  # Base minimum utility from finishing
+UTILITY_FINISH_MAX_BASE = 100.0  # Base maximum utility from finishing
+
+# POSITION UTILITY PARAMETERS
+POSITION_UTILITY_FACTOR = 1.0  # Multiply position utilities by this (1-5)
+POSITION_MAX_INITIAL_REDUCE = 0.25  # How much first position can be reduced
+POSITION_MAX_REDUCE_FACTOR = 0.2  # Reduction factor for subsequent positions
+
+# DISCOUNT PARAMETERS
+DEFAULT_DISCOUNT_RATE = 0.05  # Default discount rate (0.01-0.1)
+
+
+# Smaller values (0.01) = less discounting = agents wait longer to ultimatum
+# Larger values (0.1) = more discounting = agents ultimatum earlier
+
+# ============================================
+
 
 class Population:
     """
     Extended population class managing agents and network-based collaborations.
     """
 
-    def __init__(self, agents: List[Agent], network: Network, discount_rate: float = 0.05):
+    def __init__(self, agents: List[Agent], network: Network, discount_rate: float = None):
         """
         Initialize population with agents and network.
 
         Args:
             agents: List of agents
             network: Network object managing friendships and collaborations
-            discount_rate: Discount rate for time-based utility discounting (default 0.05)
+            discount_rate: Discount rate for time-based utility discounting
         """
         self.agents = agents
         self.network = network
         self.agent_dict = {agent.get_id(): agent for agent in agents}
-        self.discount_rate = discount_rate
+        self.discount_rate = discount_rate if discount_rate is not None else DEFAULT_DISCOUNT_RATE
 
         # Track active and finished papers
         self.active_papers: Dict[int, Paper] = {}
@@ -42,7 +66,7 @@ class Population:
                                  initial_papers: bool = True,
                                  lambda_clique: float = 3.0,
                                  max_clique_size: int = 6,
-                                 discount_rate: float = 0.05) -> 'Population':
+                                 discount_rate: float = None) -> 'Population':
         """
         Create a random population with initialized network and optional initial cliques.
 
@@ -59,6 +83,10 @@ class Population:
         Returns:
             Initialized Population object with network and possibly initial papers
         """
+        # Use global default if not specified
+        if discount_rate is None:
+            discount_rate = DEFAULT_DISCOUNT_RATE
+
         # Create agents with random parameters
         agents = [Agent.random(id=i + 1,
                                agent_count=n_agents,
@@ -119,18 +147,23 @@ class Population:
                             paper.author_ids.add(initiator_id)
                             new_size = len(paper.author_ids)
 
-                            # First create the utilities for the new agent
+                            # First create the utilities for the new agent with GLOBAL FACTORS
+                            finish_utility = np.random.uniform(
+                                UTILITY_FINISH_MIN_BASE * UTILITY_FACTOR,
+                                UTILITY_FINISH_MAX_BASE * UTILITY_FACTOR
+                            )
                             paper.author_utilities[initiator_id] = {
-                                'finish': np.random.uniform(10, 100),
+                                'finish': finish_utility,
                                 'positions': []  # Will be set below
                             }
 
                             # Update position utilities for ALL agents in this paper
                             for agent_id in paper.author_ids:
                                 agent = self.get_by_id(agent_id)
-                                # Regenerate position utilities for the new size
+                                # Regenerate position utilities for the new size with GLOBAL FACTORS
                                 paper.author_utilities[agent_id]['positions'] = [
-                                    (1 - random.random() * 0.25) / (i + 1 + random.random() * 0.2)
+                                    (POSITION_UTILITY_FACTOR - random.random() * POSITION_MAX_INITIAL_REDUCE) /
+                                    (i + 1 + random.random() * POSITION_MAX_REDUCE_FACTOR)
                                     for i in range(new_size)
                                 ]
                                 # Update agent's utilities
@@ -445,16 +478,36 @@ class Population:
         # Determine paper duration (8-88 weeks, uniform distribution)
         duration = random.randint(8, 88)
 
-        # Create Paper object with default parameters for utility reduction factors
+        # Create Paper object with global parameters for utility reduction factors
         paper = Paper(paper_id, clique, duration,
-                      max_reduce_factor=0.2,
-                      max_initial_reduce=0.25)
+                      max_reduce_factor=POSITION_MAX_REDUCE_FACTOR,
+                      max_initial_reduce=POSITION_MAX_INITIAL_REDUCE)
 
-        # Register paper with each agent
+        # Override Paper's utility generation with our global factors
         for agent_id in clique:
+            # Generate utilities with GLOBAL FACTORS
+            finish_utility = np.random.uniform(
+                UTILITY_FINISH_MIN_BASE * UTILITY_FACTOR,
+                UTILITY_FINISH_MAX_BASE * UTILITY_FACTOR
+            )
+            position_utilities = [
+                (POSITION_UTILITY_FACTOR - random.random() * POSITION_MAX_INITIAL_REDUCE) /
+                (i + 1 + random.random() * POSITION_MAX_REDUCE_FACTOR)
+                for i in range(len(clique))
+            ]
+
+            paper.author_utilities[agent_id] = {
+                'finish': finish_utility,
+                'positions': position_utilities
+            }
+
+            # Register paper with agent
             agent = self.get_by_id(agent_id)
-            utilities = paper.author_utilities[agent_id]
-            agent.join_paper(paper_id, utilities['finish'], utilities['positions'])
+            agent.join_paper(paper_id, finish_utility, position_utilities)
+
+            # Initialize contributions
+            paper.contributions[agent_id] = 0.0
+            paper.chicken_contributions[agent_id] = 0.0
 
         # Add to active papers
         self.active_papers[paper_id] = paper
@@ -572,7 +625,10 @@ class Population:
             if (self.completed_papers or self.terminated_papers) else 0,
             'avg_agent_utility': np.mean([agent.total_utility for agent in self.agents]),
             'agent_capacities': [len(agent.current_papers) for agent in self.agents],
-            'network_stats': self.network.get_network_stats()
+            'network_stats': self.network.get_network_stats(),
+            'current_discount_rate': self.discount_rate,
+            'current_utility_factor': UTILITY_FACTOR,
+            'current_position_factor': POSITION_UTILITY_FACTOR
         }
 
         return stats
