@@ -63,7 +63,7 @@ class Paper:
             reduce_factor = random.random() * self.max_reduce_factor
             initial_reduce = random.random() * self.max_initial_reduce
             position_utilities = [
-                (1 - random.random() * initial_reduce) / (i + 1 + reduce_factor)
+                1 / (  1 + i*reduce_factor)
                 for i in range(n_authors)
             ]
 

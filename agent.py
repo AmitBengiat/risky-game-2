@@ -12,9 +12,13 @@ from utils import Utils
 # Modify these values to experiment with different scenarios
 
 # CONTRIBUTION PARAMETERS
-CONTRIBUTION_FACTOR = 1.0  # Multiply contribution ranges by this (1-5)
-CONTRIBUTION_MEAN_BASE = 10.0  # Base mean contribution willingness
+CONTRIBUTION_FACTOR = 2.0  # Multiply contribution ranges by this (1-5)
+CONTRIBUTION_MEAN_BASE = 8.0  # Base mean contribution willingness
 CONTRIBUTION_STD_BASE = 3.0  # Base standard deviation of contribution
+# CHICKEN GAME PARAMETERS
+MIN_RELATIVE_GAIN_FOR_ULTIMATUM = 0.05   # require at least +10% utility improvement
+PROB_CONSIDER_ULTIMATUM_PER_WEEK = 0.01  # 50% chance to even consider an ultimatum each week
+
 
 
 # ============================================
@@ -163,18 +167,20 @@ class Agent:
                                author_list: List[int],
                                population) -> int:
         """
-        Decide whether to issue an ultimatum, and to which better position,
-        checking if all other agents would accept it before issuing (like in the old code).
+        Decide whether to issue an ultimatum, and to which better position.
 
-        Args:
-            paper_id: ID of the paper in question
-            author_list: Current author ordering
-            population: Reference to the population
-
-        Returns:
-            Target position for ultimatum, or NO_GAME_VAL if no ultimatum issued
+        IMPORTANT CHANGE:
+        - The agent now decides ONLY based on its OWN potential gain.
+        - It NO LONGER "pre-checks" whether all other authors would accept.
+          Other authors' acceptance is handled later in Paper._handle_ultimatums.
         """
+
+        # Not on this paper → no game
         if paper_id not in self.current_papers:
+            return Agent.NO_GAME_VAL
+
+        # Random gate: in many weeks the agent will not even consider a chicken move
+        if random.random() > PROB_CONSIDER_ULTIMATUM_PER_WEEK:
             return Agent.NO_GAME_VAL
 
         my_position = author_list.index(self._id)
@@ -184,44 +190,29 @@ class Agent:
 
         current_utility = finish_utility * pos_utils[my_position]
 
-        # Examine all the "better" positions (j' < j)
-        possible_positions_to_improve = range(my_position)
+        # Look at all better positions (lower index)
+        best_position = Agent.NO_GAME_VAL
+        best_gain = 0.0
 
-        # Test each position by checking if all agents would agree
-        for better_position in possible_positions_to_improve:
-            # Calculate potential gain for self
+        for better_position in range(my_position):
             new_utility = finish_utility * pos_utils[better_position]
             gain = new_utility - current_utility
 
-            # Skip if no meaningful gain
+            # Skip if no improvement
             if gain <= 0:
                 continue
 
-            # Create hypothetical author list after chicken
-            author_list_after_chicken = Utils.author_list_after_chicken(
-                author_list=author_list,
-                chicken_agent=self._id,
-                new_position=better_position
-            )
+            # Require a MINIMUM relative gain to bother issuing an ultimatum
+            # e.g. gain >= 10% of current utility
+            if gain < MIN_RELATIVE_GAIN_FOR_ULTIMATUM * current_utility:
+                continue
 
-            # Check if all other agents would agree to this change
-            this_position_possible = True
-            for agent in population.agents:
-                if agent.get_id() != self._id and agent.get_id() in author_list:
-                    if not agent.would_accept_chicken_for_paper(
-                            paper_id=paper_id,
-                            author_list=author_list,
-                            author_list_after=author_list_after_chicken
-                    ):
-                        this_position_possible = False
-                        break
+            # Keep the best improving position
+            if gain > best_gain:
+                best_gain = gain
+                best_position = better_position
 
-            # If all agents would agree, issue ultimatum for this position
-            if this_position_possible:
-                return better_position
-
-        # No acceptable position found
-        return Agent.NO_GAME_VAL
+        return best_position
 
     def would_accept_chicken_for_paper(self,
                                        paper_id: int,

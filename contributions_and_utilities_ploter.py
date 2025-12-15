@@ -283,7 +283,7 @@ def create_figure2_with_interpolation(data, interpolation="nearest", method_name
     last_im = None
 
     # Fine grid: 10 small cells between each integer -> 4 * 10 = 40
-    grid_steps_per_unit = 10
+    grid_steps_per_unit = 5
     grid_size = 4 * grid_steps_per_unit  # 1..5 -> 40 cells
 
     for idx, n_authors in enumerate(target_sizes):
@@ -456,7 +456,7 @@ def main():
     print("'Academic co-authorship is a risky game'")
     print("=" * 60)
 
-    data_file = r"C:\Users\AMIT\Desktop\risky-game-2\data\single_sim_20251207_234231.json"
+    data_file = r"C:\Users\AMIT\Desktop\risky-game-2\data\single_sim_20251212_215759.json"
     data = load_json_data(data_file)
 
     if data is None:

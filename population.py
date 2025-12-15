@@ -15,12 +15,12 @@ from utils import Utils
 # Modify these values to experiment with different scenarios
 
 # UTILITY PARAMETERS
-UTILITY_FACTOR = 1.0  # Multiply utility ranges by this (1-5)
+UTILITY_FACTOR = 5.0  # Multiply utility ranges by this (1-5)
 UTILITY_FINISH_MIN_BASE = 10.0  # Base minimum utility from finishing
 UTILITY_FINISH_MAX_BASE = 100.0  # Base maximum utility from finishing
 
 # POSITION UTILITY PARAMETERS
-POSITION_UTILITY_FACTOR = 1.0  # Multiply position utilities by this (1-5)
+POSITION_UTILITY_FACTOR = 4.0  # Multiply position utilities by this (1-5)
 POSITION_MAX_INITIAL_REDUCE = 0.25  # How much first position can be reduced
 POSITION_MAX_REDUCE_FACTOR = 0.2  # Reduction factor for subsequent positions
 
@@ -562,7 +562,7 @@ class Population:
             agent.update_cumulative_utility(
                 paper_id,
                 position,
-                time_elapsed=paper.current_week,
+                time_elapsed=paper.duration_weeks-paper.current_week,
                 discount_rate=self.discount_rate
             )
             agent.leave_paper(paper_id)
