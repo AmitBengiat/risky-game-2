@@ -177,8 +177,12 @@ class DRLTrainingPipeline:
                 step_results = sim._run_single_step()
 
                 # Process decisions and collect experiences
-                for paper_result in step_results.get('paper_results', []):
-                    if 'ultimatum' in paper_result and paper_result['ultimatum']:
+                # Process decisions and collect experiences
+                paper_results = step_results.get('paper_results', {})  # dict: paper_id -> result
+
+                for paper_id, paper_result in paper_results.items():
+                    # paper_result should be a dict returned by Paper.step(...)
+                    if isinstance(paper_result, dict) and paper_result.get('ultimatum'):
                         ultimatum_count += 1
 
                         # Process ultimatum for training

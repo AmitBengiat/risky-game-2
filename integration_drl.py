@@ -355,6 +355,8 @@ class DRLSimulationIntegrator:
                 # Replace in population
                 population.agents[i] = strategic
 
+        population.agent_dict = {a.get_id(): a for a in population.agents}
+
         return population
 
     def collect_training_data(self,

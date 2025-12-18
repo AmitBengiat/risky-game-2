@@ -330,7 +330,8 @@ class DRLUltimatumAgent:
         network_features.append(avg_coauthor_weight)
 
         # Path-based connectivity (simplified - using degree as proxy)
-        network_features.append(degree / population.n_agents)
+        #network_features.append(degree / population.n_agents)
+        network_features.append(degree / len(population.agents))
 
         # Combine all features
         state = np.concatenate([paper_features, agent_features, network_features])
@@ -507,7 +508,11 @@ class DRLUltimatumAgent:
         n = len(sorted_values)
         cumsum = np.cumsum(sorted_values)
 
-        gini = (2 * np.sum((np.arange(1, n + 1)) * sorted_values)) / (n * cumsum[-1])
+        if n == 0 or cumsum[-1] == 0:
+            gini = 0.0
+        else:
+            gini = (2 * np.sum((np.arange(1, n + 1)) * sorted_values)) / (n * cumsum[-1]) - (n + 1) / n
+
         gini = gini - (n + 1) / n
 
         return float(gini)

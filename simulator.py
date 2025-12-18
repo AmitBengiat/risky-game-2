@@ -113,7 +113,7 @@ class Simulator:
                 lambda_k=self.lambda_clique,
                 max_clique_size=self.max_clique_size,
                 min_papers_per_round=0,
-                max_papers_per_round=999999  # Effectively no limit
+                max_papers_per_round=self.papers_per_round_max  # Effectively no limit
             )
             step_data['new_papers'] = new_paper_ids
         else:
@@ -122,6 +122,7 @@ class Simulator:
 
         # Record current state for analysis
         self._record_state()
+        return step_data
 
     def _record_state(self):
         """Record current simulation state for analysis."""
