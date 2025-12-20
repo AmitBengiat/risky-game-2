@@ -27,7 +27,7 @@ import matplotlib.pyplot as plt
 
 # Path to your JSON file (Windows path – note the raw string)
 JSON_PATH = Path(
-    r"C:\Users\AMIT\Desktop\risky-game-2\data\single_sim_20251212_215759.json"
+    r"C:\Users\AMIT\Desktop\risky-game-2\drl_results_20251219_175402\drl_multi_sim_25_20251219_175402.json"
 )
 
 # Bins for panel A (duration in months)

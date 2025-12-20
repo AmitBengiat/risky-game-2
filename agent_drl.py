@@ -393,12 +393,13 @@ class DRLUltimatumAgent:
         # Sample batch
         batch = self.replay_buffer.sample(self.batch_size)
 
-        # Prepare batch tensors
-        states = torch.FloatTensor([e.state for e in batch]).to(self.device)
-        actions = torch.LongTensor([e.action for e in batch]).to(self.device)
-        rewards = torch.FloatTensor([e.reward for e in batch]).to(self.device)
-        next_states = torch.FloatTensor([e.next_state for e in batch]).to(self.device)
-        dones = torch.FloatTensor([e.done for e in batch]).to(self.device)
+        # Prepare batch tensors (fast + consistent)
+        states = torch.from_numpy(np.stack([e.state for e in batch])).float().to(self.device)
+        next_states = torch.from_numpy(np.stack([e.next_state for e in batch])).float().to(self.device)
+
+        actions = torch.from_numpy(np.array([e.action for e in batch], dtype=np.int64)).to(self.device)
+        rewards = torch.from_numpy(np.array([e.reward for e in batch], dtype=np.float32)).to(self.device)
+        dones = torch.from_numpy(np.array([e.done for e in batch], dtype=np.float32)).to(self.device)
 
         # Group by decision type for efficient forward pass
         decision_types = [e.decision_type for e in batch]
@@ -422,19 +423,17 @@ class DRLUltimatumAgent:
 
         current_q_values = torch.cat(current_q_values)
 
-        # Double DQN: use main network to select actions, target network for values
-        target_q_values = []
-        for i in range(self.batch_size):
-            if dones[i]:
-                target_q_values.append(rewards[i])
-            else:
-                # Select action using main network
-                best_action = next_q_values[i].argmax(dim=1)
-                # Evaluate using target network
-                target_value = next_q_values_target[i][0, best_action]
-                target_q_values.append(rewards[i] + self.gamma_rl * target_value)
+        # Double DQN targets should NOT backprop through target calculation
+        with torch.no_grad():
+            target_q_values = rewards.clone()
 
-        target_q_values = torch.FloatTensor(target_q_values).to(self.device)
+            for i in range(self.batch_size):
+                if dones[i] == 1.0:
+                    continue
+
+                best_action = next_q_values[i].argmax(dim=1).item()  # int
+                target_value = next_q_values_target[i][0, best_action]
+                target_q_values[i] = rewards[i] + self.gamma_rl * target_value
 
         # Compute loss
         loss = F.mse_loss(current_q_values, target_q_values)
@@ -577,7 +576,7 @@ class DRLTrainer:
         # Default reward configuration
         self.reward_config = reward_config or {
             'paper_completion_multiplier': 1.0,
-            'destruction_penalty': 50.0,
+            'destruction_penalty': 10.0,
             'reputation_weight': 0.1,
             'network_preservation_weight': 0.05
         }
@@ -597,53 +596,90 @@ class DRLTrainer:
                          action_type: str,
                          outcome: str,
                          old_network_state: Dict,
-                         new_network_state: Dict) -> float:
+                         new_network_state: Dict,
+                         additional_data: Optional[Dict] = None) -> float:
         """
-        Calculate reward for an action based on Section 3.4 specifications.
+        Calculate reward consistent with regular agent logic.
 
         Args:
-            agent: Agent that took the action
-            paper: Paper involved in the action
-            network: Current network object
-            action_type: Type of action taken ('raise', 'agree', 'pull')
-            outcome: Outcome of the action
-            old_network_state: Network metrics before action
-            new_network_state: Network metrics after action
-
-        Returns:
-            Calculated reward
+            additional_data: Optional dict with extra info like new_position for ultimatums
         """
         agent_id = agent.get_id()
         reward = 0.0
 
-        # Paper completion reward
+        # 1. Paper completion - use same logic as regular agent
         if outcome == 'completed':
-            position = paper.get_author_list().index(agent_id)
+            author_list = paper.get_author_list()
+            if agent_id not in author_list:
+                return 0.0
+
+            position = author_list.index(agent_id)
             utilities = agent.utilities_by_paper[paper.paper_id]
-            utility = utilities['finish'] * utilities['positions'][position]
+
+            paper_utility = utilities['finish'] * utilities['positions'][position]
 
             # Apply time discounting
-            time_discount = 1.0 / (1 + 0.05) ** paper.current_week
-            reward += utility * time_discount * self.reward_config['paper_completion_multiplier']
+            time_elapsed = paper.current_week
+            discount_rate = 0.05
+            discounted_utility = paper_utility / ((1 + discount_rate) ** time_elapsed)
 
-        # Destruction penalty
+            reward = discounted_utility
+
+        # 2. Ultimatum accepted - חישוב הרווח האמיתי
+        elif outcome == 'accepted' and action_type == 'raise':
+            author_list = paper.get_author_list()
+            old_position = author_list.index(agent_id)
+
+            # צריך לקבל את המיקום החדש מ-additional_data
+            if additional_data and 'new_position' in additional_data:
+                new_position = additional_data['new_position']
+            else:
+                # אם אין מידע, נניח שעברנו למיקום טוב יותר באחד
+                new_position = max(0, old_position - 1)
+
+            utilities = agent.utilities_by_paper[paper.paper_id]
+            utility_gain = (utilities['positions'][new_position] -
+                            utilities['positions'][old_position]) * utilities['finish']
+
+            # נרמל לזמן הנוכחי
+            time_elapsed = paper.current_week
+            discount_rate = 0.05
+            discounted_gain = utility_gain / ((1 + discount_rate) ** time_elapsed)
+
+            reward = discounted_gain
+
+        # 3. Destruction penalty - based on lost utility AND contribution
         elif outcome == 'terminated' and action_type in ['raise', 'pull']:
             contribution = agent.contributions_by_paper.get(paper.paper_id, 0)
-            reward -= self.reward_config['destruction_penalty'] * contribution
+            author_list = paper.get_author_list()
 
-        # Reputation shaping (optional)
+            if agent_id in author_list:
+                position = author_list.index(agent_id)
+                utilities = agent.utilities_by_paper[paper.paper_id]
+
+                lost_utility = utilities['finish'] * utilities['positions'][position]
+
+                lost_contribution = contribution
+
+                reward = -(lost_utility + 2.0 * lost_contribution)
+            else:
+                reward = -2.0 * contribution
+
+        # 4. Withdrawn ultimatum - small penalty
+        elif outcome == 'withdrawn':
+            contribution = agent.contributions_by_paper.get(paper.paper_id, 0)
+            reward = -0.1 * contribution
+
+        # 5. Network effects
         if self.reward_config['reputation_weight'] > 0:
             old_degree = old_network_state.get('weighted_degree', 0)
             new_degree = new_network_state.get('weighted_degree', 0)
             degree_change = new_degree - old_degree
-            reward += self.reward_config['reputation_weight'] * degree_change
 
-        # Network preservation bonus
-        if self.reward_config['network_preservation_weight'] > 0:
-            old_neighbors = old_network_state.get('n_neighbors', 0)
-            new_neighbors = new_network_state.get('n_neighbors', 0)
-            if new_neighbors >= old_neighbors:
-                reward += self.reward_config['network_preservation_weight']
+            if degree_change < 0:
+                reward += self.reward_config['reputation_weight'] * degree_change * 2.0
+            else:
+                reward += self.reward_config['reputation_weight'] * degree_change
 
         return reward
 
@@ -701,14 +737,6 @@ class DRLTrainer:
         }
 
     def _process_ultimatum_decision(self, simulator, ultimatum_data: Dict, episode_rewards: List):
-        """
-        Process an ultimatum event for training.
-
-        Args:
-            simulator: Simulator object
-            ultimatum_data: Data about the ultimatum event
-            episode_rewards: List to append rewards to
-        """
         agent_id = ultimatum_data['agent_id']
         agent = simulator.population.get_by_id(agent_id)
         paper_id = ultimatum_data.get('paper_id')
@@ -717,27 +745,45 @@ class DRLTrainer:
         if not paper:
             return
 
-        # Extract current state
-        author_list = paper.get_author_list()
-        state = self.drl_agent.extract_state_features(
-            agent, paper, simulator.population, simulator.population.network, author_list
-        )
+        # Get network state before
+        old_network_state = {
+            'weighted_degree': simulator.population.network.get_weighted_degree(agent_id),
+            'n_neighbors': simulator.population.network.get_neighbor_count(agent_id)
+        }
 
-        # Determine decision type and action taken
+        # Extract state
+        state = self.drl_agent.extract_state_features(...)
+
+        # Determine decision type and outcome
         if 'desired_position' in ultimatum_data:
             decision_type = 'raise'
-            action = 1  # Raised ultimatum
+            action = 1
+            new_position = ultimatum_data.get('desired_position')
+            additional_data = {'new_position': new_position}
         else:
-            # This would be for response decisions
             return
 
-        # Calculate reward based on outcome
         outcome = ultimatum_data['outcome']
-        reward = self._calculate_simple_reward(agent, paper, outcome)
+
+        # Get network state after (if changed)
+        new_network_state = {
+            'weighted_degree': simulator.population.network.get_weighted_degree(agent_id),
+            'n_neighbors': simulator.population.network.get_neighbor_count(agent_id)
+        }
+
+        # Calculate reward with all needed data
+        reward = self.calculate_reward(
+            agent, paper, simulator.population.network,
+            action_type=decision_type,
+            outcome=outcome,
+            old_network_state=old_network_state,
+            new_network_state=new_network_state,
+            additional_data=additional_data
+        )
+
         episode_rewards.append(reward)
 
         # Store experience
-        # For simplicity, using same state as next_state if episode not done
         done = (outcome == 'terminated')
         self.drl_agent.store_experience(state, decision_type, action, reward, state, done)
 

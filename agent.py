@@ -217,7 +217,10 @@ class Agent:
     def would_accept_chicken_for_paper(self,
                                        paper_id: int,
                                        author_list: List[int],
-                                       author_list_after: List[int]) -> bool:
+                                       author_list_after: List[int],
+                                       paper=None,
+                                       population=None) -> bool:
+
         """
         Evaluate whether to accept another's chicken proposal for a paper.
         Uses the same logic as the original code's agree_to_proposed_chicken.
@@ -247,7 +250,10 @@ class Agent:
 
     def decide_withdraw_chicken_for_paper(self,
                                           paper_id: int,
-                                          author_list: List[int]) -> bool:
+                                          author_list: List[int],
+                                          paper=None,
+                                          population=None) -> bool:
+
         """
         Decide whether to withdraw chicken ultimatum or maintain it.
 

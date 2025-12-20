@@ -124,41 +124,40 @@ class StrategicAgent(Agent):
 
         return best_position
 
-    def would_accept_chicken_for_paper(self,
-                                       paper_id: int,
-                                       author_list: List[int],
-                                       author_list_after: List[int]) -> bool:
+    def would_accept_chicken_for_paper(
+            self,
+            paper_id: int,
+            author_list: List[int],
+            author_list_after: List[int],
+            paper: Optional[Paper] = None,
+            population: Optional[Population] = None,
+            **kwargs
+    ) -> bool:
         """
         Strategic decision whether to accept another's ultimatum using DRL.
-
-        Args:
-            paper_id: Paper identifier
-            author_list: Current author ordering
-            author_list_after: Proposed new ordering
-
-        Returns:
-            True to accept, False to refuse
+        Compatible with Paper._handle_ultimatums which passes paper= and population=.
         """
+
+        # If not strategic, fall back to base implementation (keep compatibility)
         if not self.is_strategic or paper_id not in self.current_papers:
-            # Fall back to base implementation
             return super().would_accept_chicken_for_paper(
-                paper_id, author_list, author_list_after
+                paper_id, author_list, author_list_after,
+                paper=paper, population=population
             )
 
-        # Get paper and population from global context
-        # (In real implementation, these would be passed or accessible)
-        paper = self._get_paper_object(paper_id)
-        population = self._get_population_object()
+        # Prefer the passed-in context; if missing, try to derive from population
+        if paper is None and population is not None:
+            paper = population.active_papers.get(paper_id)
 
-        if not paper or not population:
-            return True  # Default to accept if can't get context
+        if paper is None or population is None:
+            return True  # safe default if context missing
 
         # Extract state features
         state = self.drl_agent.extract_state_features(
             self, paper, population, population.network, author_list
         )
 
-        # Get DRL decision (0 = refuse, 1 = accept)
+        # DRL decision (0 = refuse, 1 = accept)
         action = self.drl_agent.select_action(state, 'agree', training=False)
 
         # Record decision
@@ -177,39 +176,33 @@ class StrategicAgent(Agent):
             self.n_ultimatums_refused += 1
             return False
 
-    def decide_withdraw_chicken_for_paper(self,
-                                          paper_id: int,
-                                          author_list: List[int]) -> bool:
+    def decide_withdraw_chicken_for_paper(
+            self,
+            paper_id: int,
+            author_list: List[int],
+            paper: Optional[Paper] = None,
+            population: Optional[Population] = None,
+            **kwargs
+    ) -> bool:
         """
         Strategic decision whether to withdraw or insist on ultimatum using DRL.
-
-        Args:
-            paper_id: Paper identifier
-            author_list: Current author ordering
-
-        Returns:
-            True to withdraw, False to insist (terminating paper)
+        Compatible with calls that pass paper= and population=.
         """
         if not self.is_strategic:
-            # Fall back to base implementation
             return super().decide_withdraw_chicken_for_paper(paper_id, author_list)
 
-        # Get paper and population objects
-        paper = self._get_paper_object(paper_id)
-        population = self._get_population_object()
+        if paper is None and population is not None:
+            paper = population.active_papers.get(paper_id)
 
-        if not paper or not population:
-            return True  # Default to withdraw if can't get context
+        if paper is None or population is None:
+            return True
 
-        # Extract state features
         state = self.drl_agent.extract_state_features(
             self, paper, population, population.network, author_list
         )
 
-        # Get DRL decision (0 = insist/terminate, 1 = withdraw)
         action = self.drl_agent.select_action(state, 'pull', training=False)
 
-        # Record decision
         self.decision_history.append({
             'paper_id': paper_id,
             'week': paper.current_week,
@@ -220,11 +213,11 @@ class StrategicAgent(Agent):
 
         if action == 1:
             self.n_ultimatums_pulled += 1
-            return True  # Withdraw
+            return True
         else:
             self.n_ultimatums_insisted += 1
             self.n_papers_destroyed += 1
-            return False  # Insist (terminate paper)
+            return False
 
     def _get_paper_object(self, paper_id: int) -> Optional[Paper]:
         """

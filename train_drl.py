@@ -31,12 +31,12 @@ class DRLTrainingPipeline:
         """
         self.base_config = base_config or {
             'n_agents': 100,
-            'n_steps': 100,
+            'n_steps': 150,
             'papers_per_round_min': 0,
             'papers_per_round_max': 10,
             'lambda_friendship': 3.0,
             'lambda_clique': 3.0,
-            'max_clique_size': 5,
+            'max_clique_size': 15,
             'exploration_mean': 0.05,
             'exploration_std': 0.02,
             'rate_per_agent': 0.01
@@ -53,7 +53,7 @@ class DRLTrainingPipeline:
             'epsilon_end': 0.01,
             'epsilon_decay': 0.995,
             'buffer_capacity': 100000,
-            'batch_size': 32,
+            'batch_size': 64,
             'target_update_freq': 100
         }
 
@@ -155,8 +155,12 @@ class DRLTrainingPipeline:
             'completion_rates': [],
             'ultimatum_rates': [],
             'epsilon_values': [],
-            'losses': []
+            'losses': [],
+            'mean_utility': [],
+            'std_utility': [],
         }
+
+        all_sim_results = []
 
         for episode in range(n_episodes):
             print(f"\nEpisode {episode + 1}/{n_episodes}")
@@ -166,6 +170,10 @@ class DRLTrainingPipeline:
 
             # Create mixed population
             integrator.create_mixed_population(sim.population, strategic_fraction)
+
+            # Make DRL accessible inside Paper via population
+            sim.population.drl_agent = integrator.drl_agent
+            sim.population.drl_training = True
 
             # Run episode
             episode_reward = 0
@@ -181,16 +189,64 @@ class DRLTrainingPipeline:
                 paper_results = step_results.get('paper_results', {})  # dict: paper_id -> result
 
                 for paper_id, paper_result in paper_results.items():
-                    # paper_result should be a dict returned by Paper.step(...)
-                    if isinstance(paper_result, dict) and paper_result.get('ultimatum'):
-                        ultimatum_count += 1
+                    if not isinstance(paper_result, dict):
+                        continue
 
-                        # Process ultimatum for training
-                        self._process_ultimatum_for_training(
-                            integrator,
-                            sim,
-                            paper_result['ultimatum']
+                    # NEW: train from DRL transitions produced inside Paper
+                    for d in paper_result.get("drl_decisions", []):
+                        # store transition
+                        integrator.drl_agent.store_experience(
+                            d["state"],
+                            d["decision_type"],
+                            d["action"],
+                            float(d["reward"]),
+                            d["next_state"],
+                            bool(d["done"])
                         )
+
+                        # count actual raised ultimatums
+                        if d["decision_type"] == "raise" and d["action"] == 1:
+                            ultimatum_count += 1
+
+                        # Check for completed papers this step and give rewards
+                        if 'completed_papers_ids' in step_results:
+                            for paper_id in step_results['completed_papers_ids']:
+                                paper = sim.population.completed_papers[-1]  # או מצא לפי paper_id
+                                author_list = paper.get_author_list()
+
+                                for agent_id in author_list:
+                                    agent = sim.population.get_by_id(agent_id)
+
+                                    # רק לסוכנים אסטרטגיים
+                                    if isinstance(agent, StrategicAgent):
+                                        # חלץ state
+                                        state = integrator.drl_agent.extract_state_features(
+                                            agent, paper, sim.population,
+                                            sim.population.network, author_list
+                                        )
+
+                                        # חשב reward על השלמה מוצלחת
+                                        position = author_list.index(agent_id)
+                                        utilities = agent.utilities_by_paper[paper.paper_id]
+                                        paper_utility = utilities['finish'] * utilities['positions'][position]
+
+                                        # Apply time discounting
+                                        time_elapsed = paper.current_week
+                                        discounted_reward = paper_utility / ((1 + 0.05) ** time_elapsed)
+
+                                        # Store experience של השלמה מוצלחת
+                                        integrator.drl_agent.store_experience(
+                                            state,
+                                            'complete',  # או 'raise' עם action=0 (לא להרים אולטימטום)
+                                            0,  # action: 0 = לא עשה אולטימטום
+                                            discounted_reward,  # reward חיובי!
+                                            state,  # next_state (אפשר לשפר)
+                                            True  # done - המאמר הסתיים
+                                        )
+
+                                        # עדכן את episode_reward
+                                        episode_reward += discounted_reward
+
 
                 # Train DRL agent periodically
                 if len(integrator.drl_agent.replay_buffer) >= integrator.drl_agent.batch_size:
@@ -201,6 +257,16 @@ class DRLTrainingPipeline:
                         training_stats['losses'].append(
                             integrator.drl_agent.training_losses[-1]
                         )
+
+            # --- NEW: Utility distribution stats for strategic agents ---
+            strategic_utilities = [
+                a.total_utility for a in sim.population.agents
+                if isinstance(a, StrategicAgent)
+            ]
+
+            mean_utility = float(np.mean(strategic_utilities)) if strategic_utilities else 0.0
+            std_utility = float(np.std(strategic_utilities)) if strategic_utilities else 0.0
+
 
             # Calculate episode statistics
             completion_rate = len(sim.population.completed_papers) / max(1,
@@ -215,8 +281,12 @@ class DRLTrainingPipeline:
             # Store statistics
             training_stats['episode_rewards'].append(episode_reward)
             training_stats['completion_rates'].append(completion_rate)
-            training_stats['ultimatum_rates'].append(ultimatum_count / max(1, len(sim.population.completed_papers)))
+            total_finished = len(sim.population.completed_papers) + len(sim.population.terminated_papers)
+            training_stats['ultimatum_rates'].append(ultimatum_count / max(1, total_finished))
             training_stats['epsilon_values'].append(integrator.drl_agent.epsilon)
+            training_stats['mean_utility'].append(mean_utility)
+            training_stats['std_utility'].append(std_utility)
+
 
             # Update exploration rate
             integrator.drl_agent.update_epsilon()
@@ -235,6 +305,20 @@ class DRLTrainingPipeline:
                 )
                 integrator.drl_agent.save_model(model_path)
                 print(f"  Model saved to {model_path}")
+
+            all_sim_results.append(sim._compile_results())
+
+        aggregated = self._aggregate_multi_run_results_like_main(all_sim_results)
+
+        out_path = os.path.join(
+            self.results_dir,
+            f"drl_multi_sim_{len(all_sim_results)}_{self.timestamp}.json"
+        )
+
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(self._convert_for_json(aggregated), f, indent=2)
+
+        print(f"Aggregated simulation JSON saved to: {out_path}")
 
         return training_stats
 
@@ -282,6 +366,10 @@ class DRLTrainingPipeline:
 
             # Create mixed population
             integrator.create_mixed_population(sim.population, strategic_fraction)
+
+            # Make DRL accessible inside Paper via population
+            sim.population.drl_agent = integrator.drl_agent
+            sim.population.drl_training = False  # training mode
 
             # Run simulation
             sim_results = sim.run(progress_interval=0)
@@ -533,6 +621,29 @@ class DRLTrainingPipeline:
         state = np.concatenate([paper_features, agent_features, network_features])
         return state.astype(np.float32)
 
+    def _convert_for_json(self, obj):
+        # Converts numpy types to native Python types so json.dump won't crash
+        import numpy as np
+
+        if obj is None:
+            return None
+
+        # numpy scalar -> python scalar
+        if isinstance(obj, np.generic):
+            return obj.item()
+
+        # numpy array -> list
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+
+        if isinstance(obj, dict):
+            return {str(k): self._convert_for_json(v) for k, v in obj.items()}
+
+        if isinstance(obj, (list, tuple)):
+            return [self._convert_for_json(x) for x in obj]
+
+        return obj
+
     def _save_results(self,
                       training_results: dict,
                       evaluation_results: dict,
@@ -637,6 +748,37 @@ class DRLTrainingPipeline:
 
         print(f"  Plots saved to {self.results_dir}/")
 
+    def _aggregate_multi_run_results_like_main(self, sim_results):
+        import numpy as np
+
+        if not sim_results:
+            raise ValueError("No simulation results to aggregate")
+
+        k = len(sim_results)
+
+        base_config = dict(sim_results[0].get("config", {}))
+        base_config["n_runs"] = k
+
+        summary_keys = sim_results[0]["summary"].keys()
+        summary_avg = {}
+        for key in summary_keys:
+            values = [r["summary"][key] for r in sim_results]
+            summary_avg[key] = float(np.mean(values)) if isinstance(values[0], (int, float, np.number)) else values[0]
+
+        ult_keys = sim_results[0]["ultimatum_stats"].keys()
+        ult_avg = {}
+        for key in ult_keys:
+            values = [r["ultimatum_stats"][key] for r in sim_results]
+            ult_avg[key] = float(np.mean(values)) if isinstance(values[0], (int, float, np.number)) else values[0]
+
+        return {
+            "config": base_config,
+            "summary": summary_avg,
+            "history": sim_results[0]["history"],
+            "papers": sim_results[0]["papers"],
+            "ultimatum_stats": ult_avg,
+        }
+
 
 if __name__ == "__main__":
     # Run training pipeline
@@ -644,9 +786,9 @@ if __name__ == "__main__":
 
     # You can adjust these parameters
     results = pipeline.run_training(
-        n_training_episodes=50,  # Reduce for testing
-        n_eval_episodes=5,
-        strategic_fraction=0.5,
+        n_training_episodes=250,  # Reduce for testing
+        n_eval_episodes=1,
+        strategic_fraction=0.9,
         save_interval=10
     )
 

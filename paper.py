@@ -113,7 +113,8 @@ class Paper:
         step_result = {
             'week': self.current_week,
             'contributions': {},
-            'ultimatum': None
+            'ultimatum': None,
+            'drl_decisions': []  # NEW: collect DRL transitions here
         }
 
         # Each author contributes to the paper
@@ -155,6 +156,11 @@ class Paper:
         if 'status' not in step_result:
             step_result['status'] = 'ongoing'
 
+        # Attach DRL decisions collected during this step (if any)
+        step_result["drl_decisions"] = getattr(population, "_last_drl_decisions", [])
+        # Reset buffer for next step
+        population._last_drl_decisions = []
+
         return step_result
 
     def _handle_ultimatums(self, population, author_list: List[int]) -> Optional[Dict]:
@@ -177,6 +183,41 @@ class Paper:
             agent = population.get_by_id(author_id)
 
             # Check if agent wants to issue an ultimatum
+            # ----------------------------
+            # DRL gate: decide raise / not raise BEFORE running the greedy rule
+            # ----------------------------
+            drl_agent = getattr(population, "drl_agent", None)
+            is_training = bool(getattr(population, "drl_training", False))
+
+            state_pre = None
+            action = None
+
+            if drl_agent is not None:
+                # We only want DRL to control "Strategic" agents.
+                # We avoid importing StrategicAgent here to prevent circular imports.
+                # So we use a duck-typing flag: integrator should set agent.is_strategic = True for StrategicAgent.
+                if getattr(agent, "is_strategic", False) is True:
+                    author_list_pre = author_list  # already computed
+                    state_pre = drl_agent.extract_state_features(
+                        agent, self, population, population.network, author_list_pre
+                    )
+                    action = drl_agent.select_action(state_pre, "raise", training=is_training)
+
+                    if action == 0:
+                        # Store a "no raise" transition (reward 0 for now)
+                        population._last_drl_decisions.append({
+                            "agent_id": author_id,
+                            "decision_type": "raise",
+                            "state": state_pre,
+                            "action": 0,
+                            "reward": 0.0,
+                            "next_state": state_pre,
+                            "done": False,
+                            "outcome": "no_raise"
+                        })
+                        continue  # do NOT attempt ultimatum for this author
+
+            # If not strategic or no DRL agent: fallback to original greedy logic
             desired_position = agent.eval_chicken_for_paper(
                 self.paper_id, author_list, population
             )
@@ -203,8 +244,10 @@ class Paper:
                     if other_id != author_id:
                         other_agent = population.get_by_id(other_id)
                         accepts = other_agent.would_accept_chicken_for_paper(
-                            self.paper_id, author_list, new_author_list
+                            self.paper_id, author_list, new_author_list,
+                            paper=self, population=population
                         )
+
                         responses.append((other_id, accepts))
                         if not accepts:
                             all_accept = False
@@ -219,7 +262,8 @@ class Paper:
                 else:
                     # Ultimatum rejected - agent decides to withdraw or maintain
                     withdraws = agent.decide_withdraw_chicken_for_paper(
-                        self.paper_id, author_list
+                        self.paper_id, author_list,
+                        paper=self, population=population
                     )
 
                     if withdraws:
@@ -232,6 +276,40 @@ class Paper:
 
                 # Record ultimatum in history
                 self.ultimatum_history.append(ultimatum_result)
+
+                # ----------------------------
+                # DRL transition for action=1 (raised)
+                # ----------------------------
+                if drl_agent is not None and getattr(agent, "is_strategic", False) is True and state_pre is not None:
+                    outcome = ultimatum_result["outcome"]
+
+                    # reward: same simple mapping you currently use in train_drl.py
+                    if outcome == "accepted":
+                        reward = 10.0
+                    elif outcome == "withdrawn":
+                        reward = -5.0
+                    elif outcome == "terminated":
+                        reward = -50.0
+                    else:
+                        reward = 0.0
+
+                    # next_state: recompute after the ultimatum outcome is applied
+                    author_list_post = self.get_author_list()
+                    state_post = drl_agent.extract_state_features(
+                        agent, self, population, population.network, author_list_post
+                    )
+
+                    population._last_drl_decisions.append({
+                        "agent_id": author_id,
+                        "decision_type": "raise",
+                        "state": state_pre,
+                        "action": 1,
+                        "reward": reward,
+                        "next_state": state_post,
+                        "done": (outcome == "terminated"),
+                        "outcome": outcome
+                    })
+
                 return ultimatum_result
 
         return None

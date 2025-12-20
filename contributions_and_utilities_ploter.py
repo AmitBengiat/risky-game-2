@@ -456,7 +456,7 @@ def main():
     print("'Academic co-authorship is a risky game'")
     print("=" * 60)
 
-    data_file = r"C:\Users\AMIT\Desktop\risky-game-2\data\single_sim_20251212_215759.json"
+    data_file = r"C:\Users\AMIT\Desktop\risky-game-2\drl_results_20251219_175402\drl_multi_sim_25_20251219_175402.json"
     data = load_json_data(data_file)
 
     if data is None:

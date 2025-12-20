@@ -99,6 +99,9 @@ class Simulator:
     def _run_single_step(self):
         step_data = {'step': self.current_step}
 
+        # Buffer for DRL transitions emitted by Paper during this step
+        self.population._last_drl_decisions = []
+
         # Step all active papers forward FIRST
         paper_results = self.population.step_all_papers()
         step_data['paper_results'] = paper_results
