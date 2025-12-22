@@ -41,20 +41,20 @@ class Utils:
         in the same relative order.
         """
         if chicken_agent not in author_list:
-            # לא אמור לקרות, אבל בשביל הבטיחות
+            # ×œ× ××ž×•×¨ ×œ×§×¨×•×ª, ××‘×œ ×‘×©×‘×™×œ ×”×‘×˜×™×—×•×ª
             return author_list.copy()
 
-        # העתקה כדי לא לשנות את הרשימה המקורית
+        # ×”×¢×ª×§×” ×›×“×™ ×œ× ×œ×©× ×•×ª ××ª ×”×¨×©×™×ž×” ×”×ž×§×•×¨×™×ª
         new_list = author_list.copy()
 
-        # מוציאים את הסוכן ממקומו הישן
+        # ×ž×•×¦×™××™× ××ª ×”×¡×•×›×Ÿ ×ž×ž×§×•×ž×• ×”×™×©×Ÿ
         old_index = new_list.index(chicken_agent)
         del new_list[old_index]
 
-        # מוודאים שהמיקום בתוך הטווח החדש
+        # ×ž×•×•×“××™× ×©×”×ž×™×§×•× ×‘×ª×•×š ×”×˜×•×•×— ×”×—×“×©
         new_position = max(0, min(new_position, len(new_list)))
 
-        # ומכניסים אותו במיקום החדש
+        # ×•×ž×›× ×™×¡×™× ××•×ª×• ×‘×ž×™×§×•× ×”×—×“×©
         new_list.insert(new_position, chicken_agent)
 
         return new_list

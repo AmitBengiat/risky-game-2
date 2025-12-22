@@ -97,34 +97,56 @@ class Simulator:
         return self._compile_results()
 
     def _run_single_step(self):
+        """
+        Run a single simulation step.
+
+        Returns:
+            dict with keys:
+                - step: current step index
+                - paper_results: list of per-paper result dicts
+                - new_papers: list of newly created paper IDs
+        """
         step_data = {'step': self.current_step}
 
-        # Buffer for DRL transitions emitted by Paper during this step
-        self.population._last_drl_decisions = []
+        # ------------------------------------------------------------
+        # 1) Advance all active papers
+        # ------------------------------------------------------------
+        # step_all_papers() returns: dict {paper_id: paper_result}
+        paper_results_by_id = self.population.step_all_papers()
 
-        # Step all active papers forward FIRST
-        paper_results = self.population.step_all_papers()
-        step_data['paper_results'] = paper_results
+        # train_drl expects a LIST of paper results
+        step_data['paper_results'] = list(paper_results_by_id.values())
 
-        # THEN form new cliques with newly available agents
+        # ------------------------------------------------------------
+        # 2) Count idle / available agents
+        # ------------------------------------------------------------
         n_idle = sum(1 for agent in self.population.agents if agent.is_idle())
         n_available = sum(1 for agent in self.population.agents if agent.can_join_new_paper())
 
-        # New papers can only be initiated by idle researchers
+        # ------------------------------------------------------------
+        # 3) Form new papers (only if idle agents can seed them)
+        # ------------------------------------------------------------
         if n_available >= 2 and n_idle >= 1:
             new_paper_ids = self.population.form_new_cliques(
                 lambda_k=self.lambda_clique,
                 max_clique_size=self.max_clique_size,
                 min_papers_per_round=0,
-                max_papers_per_round=self.papers_per_round_max  # Effectively no limit
+                max_papers_per_round=999999  # effectively no upper bound
             )
             step_data['new_papers'] = new_paper_ids
         else:
-            # Either not enough capacity, or no idle agents to seed new papers
             step_data['new_papers'] = []
 
-        # Record current state for analysis
+        # ------------------------------------------------------------
+        # 4) Record state snapshot
+        # ------------------------------------------------------------
         self._record_state()
+
+        # ------------------------------------------------------------
+        # 5) Advance global step counter
+        # ------------------------------------------------------------
+        self.current_step += 1
+
         return step_data
 
     def _record_state(self):

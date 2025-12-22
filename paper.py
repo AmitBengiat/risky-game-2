@@ -8,6 +8,7 @@ from agent import Agent
 from utils import Utils
 
 
+
 class Paper:
     """
     Represents a single academic paper collaboration.
@@ -95,7 +96,8 @@ class Paper:
             return [c[0] for c in total_contributions], [c[1] for c in total_contributions]
         return [c[1] for c in total_contributions]
 
-    def step(self, population) -> Dict:
+    def step(self, population, drl_integrator=None) -> Dict:
+
         """
         Execute one week of the paper collaboration.
 
@@ -113,8 +115,7 @@ class Paper:
         step_result = {
             'week': self.current_week,
             'contributions': {},
-            'ultimatum': None,
-            'drl_decisions': []  # NEW: collect DRL transitions here
+            'ultimatum': None
         }
 
         # Each author contributes to the paper
@@ -132,7 +133,7 @@ class Paper:
 
         # Handle potential ultimatum games
         author_list = self.get_author_list()
-        ultimatum_result = self._handle_ultimatums(population, author_list)
+        ultimatum_result = self._handle_ultimatums(population, author_list, drl_integrator)
 
         if ultimatum_result:
             step_result['ultimatum'] = ultimatum_result
@@ -152,29 +153,24 @@ class Paper:
         # At this stage:
         # - If the paper was completed: we already returned earlier.
         # - If there was an ultimatum 'terminated': we already have status='terminated'.
-        # - Otherwise: the paper simply continues → 'ongoing'.
+        # - Otherwise: the paper simply continues â†’ 'ongoing'.
         if 'status' not in step_result:
             step_result['status'] = 'ongoing'
 
-        # Attach DRL decisions collected during this step (if any)
-        step_result["drl_decisions"] = getattr(population, "_last_drl_decisions", [])
-        # Reset buffer for next step
-        population._last_drl_decisions = []
-
         return step_result
 
-    def _handle_ultimatums(self, population, author_list: List[int]) -> Optional[Dict]:
+    def _handle_ultimatums(self, population, author_list: List[int], drl_integrator=None) -> Optional[Dict]:
         """
         Handle potential ultimatum games.
 
         Args:
             population: Population object
             author_list: Current author ordering
+            drl_integrator: Optional DRL integrator that can override decisions for strategic agents
 
         Returns:
             Dictionary with ultimatum results or None if no ultimatum
         """
-
         # Randomly order authors for ultimatum consideration
         random_order = list(self.author_ids)
         random.shuffle(random_order)
@@ -182,135 +178,102 @@ class Paper:
         for author_id in random_order:
             agent = population.get_by_id(author_id)
 
-            # Check if agent wants to issue an ultimatum
-            # ----------------------------
-            # DRL gate: decide raise / not raise BEFORE running the greedy rule
-            # ----------------------------
-            drl_agent = getattr(population, "drl_agent", None)
-            is_training = bool(getattr(population, "drl_training", False))
-
-            state_pre = None
-            action = None
-
-            if drl_agent is not None:
-                # We only want DRL to control "Strategic" agents.
-                # We avoid importing StrategicAgent here to prevent circular imports.
-                # So we use a duck-typing flag: integrator should set agent.is_strategic = True for StrategicAgent.
-                if getattr(agent, "is_strategic", False) is True:
-                    author_list_pre = author_list  # already computed
-                    state_pre = drl_agent.extract_state_features(
-                        agent, self, population, population.network, author_list_pre
-                    )
-                    action = drl_agent.select_action(state_pre, "raise", training=is_training)
-
-                    if action == 0:
-                        # Store a "no raise" transition (reward 0 for now)
-                        population._last_drl_decisions.append({
-                            "agent_id": author_id,
-                            "decision_type": "raise",
-                            "state": state_pre,
-                            "action": 0,
-                            "reward": 0.0,
-                            "next_state": state_pre,
-                            "done": False,
-                            "outcome": "no_raise"
-                        })
-                        continue  # do NOT attempt ultimatum for this author
-
-            # If not strategic or no DRL agent: fallback to original greedy logic
+            # Greedy rule suggests a desired position (or NO_GAME_VAL)
             desired_position = agent.eval_chicken_for_paper(
                 self.paper_id, author_list, population
             )
 
-            if desired_position != Agent.NO_GAME_VAL:
-                # Agent issues ultimatum
-                ultimatum_result = {
-                    'agent_id': author_id,
-                    'current_position': author_list.index(author_id),
-                    'desired_position': desired_position,
-                    'week': self.current_week
-                }
+            if desired_position == Agent.NO_GAME_VAL:
+                continue
 
-                # Calculate new author list if ultimatum is accepted
-                new_author_list = Utils.author_list_after_chicken(
-                    author_list, author_id, desired_position
+            # === DRL decision: RAISE ultimatum or not ===
+            if drl_integrator and getattr(agent, "is_strategic", False):
+                action = drl_integrator.select_action(
+                    agent=agent,
+                    paper=self,
+                    population=population,
+                    decision_type="raise",
+                    desired_position=desired_position,
+                    author_list=author_list,
                 )
+                if action == 0:
+                    continue  # strategic agent chose NOT to raise ultimatum
 
-                # Check if all other authors accept
-                all_accept = True
-                responses = []
+            # Build ultimatum record (MUST exist before we add fields)
+            ultimatum_result = {
+                "agent_id": author_id,
+                "current_position": author_list.index(author_id),
+                "desired_position": desired_position,
+                "week": self.current_week,
+            }
 
-                for other_id in self.author_ids:
-                    if other_id != author_id:
-                        other_agent = population.get_by_id(other_id)
-                        accepts = other_agent.would_accept_chicken_for_paper(
-                            self.paper_id, author_list, new_author_list,
-                            paper=self, population=population
-                        )
+            # Calculate new author list if ultimatum is accepted
+            new_author_list = Utils.author_list_after_chicken(
+                author_list, author_id, desired_position
+            )
 
-                        responses.append((other_id, accepts))
-                        if not accepts:
-                            all_accept = False
-                            break
+            # === Responses: AGREE / REJECT ===
+            all_accept = True
+            responses = []
 
-                ultimatum_result['responses'] = responses
+            for other_id in self.author_ids:
+                if other_id == author_id:
+                    continue
 
-                if all_accept:
-                    # Ultimatum accepted by all
-                    ultimatum_result['outcome'] = 'accepted'
-                    ultimatum_result['position'] = desired_position
+                other_agent = population.get_by_id(other_id)
+
+                if drl_integrator and getattr(other_agent, "is_strategic", False):
+                    a = drl_integrator.select_action(
+                        agent=other_agent,
+                        paper=self,
+                        population=population,
+                        decision_type="agree",
+                        ultimatum_agent_id=author_id,
+                        proposed_author_list=new_author_list,
+                        author_list=author_list,
+                    )
+                    accepts = (a == 1)
                 else:
-                    # Ultimatum rejected - agent decides to withdraw or maintain
+                    accepts = other_agent.would_accept_chicken_for_paper(
+                        self.paper_id, author_list, new_author_list, population=population, paper=self
+                    )
+
+                responses.append((other_id, accepts))
+                if not accepts:
+                    all_accept = False
+                    break
+
+            ultimatum_result["responses"] = responses
+
+            if all_accept:
+                # Ultimatum accepted by all
+                ultimatum_result["outcome"] = "accepted"
+                ultimatum_result["position"] = desired_position
+            else:
+                # Ultimatum rejected - initiator decides WITHDRAW or INSIST
+                if drl_integrator and getattr(agent, "is_strategic", False):
+                    a = drl_integrator.select_action(
+                        agent=agent,
+                        paper=self,
+                        population=population,
+                        decision_type="pull",  # 1=withdraw, 0=insist (we'll map below)
+                        author_list=author_list,
+                    )
+                    withdraws = (a == 1)
+                else:
                     withdraws = agent.decide_withdraw_chicken_for_paper(
-                        self.paper_id, author_list,
-                        paper=self, population=population
+                        self.paper_id, author_list, population=population, paper=self
                     )
 
-                    if withdraws:
-                        # Agent withdraws ultimatum, paper continues
-                        ultimatum_result['outcome'] = 'withdrawn'
-                    else:
-                        # Agent maintains ultimatum, paper is terminated
-                        ultimatum_result['outcome'] = 'terminated'
-                        ultimatum_result['terminating_agent'] = author_id
+                if withdraws:
+                    ultimatum_result["outcome"] = "withdrawn"
+                else:
+                    ultimatum_result["outcome"] = "terminated"
+                    ultimatum_result["terminating_agent"] = author_id
 
-                # Record ultimatum in history
-                self.ultimatum_history.append(ultimatum_result)
-
-                # ----------------------------
-                # DRL transition for action=1 (raised)
-                # ----------------------------
-                if drl_agent is not None and getattr(agent, "is_strategic", False) is True and state_pre is not None:
-                    outcome = ultimatum_result["outcome"]
-
-                    # reward: same simple mapping you currently use in train_drl.py
-                    if outcome == "accepted":
-                        reward = 10.0
-                    elif outcome == "withdrawn":
-                        reward = -5.0
-                    elif outcome == "terminated":
-                        reward = -50.0
-                    else:
-                        reward = 0.0
-
-                    # next_state: recompute after the ultimatum outcome is applied
-                    author_list_post = self.get_author_list()
-                    state_post = drl_agent.extract_state_features(
-                        agent, self, population, population.network, author_list_post
-                    )
-
-                    population._last_drl_decisions.append({
-                        "agent_id": author_id,
-                        "decision_type": "raise",
-                        "state": state_pre,
-                        "action": 1,
-                        "reward": reward,
-                        "next_state": state_post,
-                        "done": (outcome == "terminated"),
-                        "outcome": outcome
-                    })
-
-                return ultimatum_result
+            # Record ultimatum in history
+            self.ultimatum_history.append(ultimatum_result)
+            return ultimatum_result
 
         return None
 

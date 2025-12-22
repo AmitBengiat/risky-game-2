@@ -42,6 +42,7 @@ class StrategicAgent(Agent):
 
         self.drl_agent = drl_agent
         self.is_strategic = drl_agent is not None
+        self.training_mode = False
 
         # Track ultimatum statistics for state features
         self.n_ultimatums_raised = 0
@@ -124,41 +125,48 @@ class StrategicAgent(Agent):
 
         return best_position
 
-    def would_accept_chicken_for_paper(
-            self,
-            paper_id: int,
-            author_list: List[int],
-            author_list_after: List[int],
-            paper: Optional[Paper] = None,
-            population: Optional[Population] = None,
-            **kwargs
-    ) -> bool:
+    def would_accept_chicken_for_paper(self,
+                                       paper_id: int,
+                                       author_list: List[int],
+                                       author_list_after: List[int],
+                                       population=None,
+                                       paper=None) -> bool:
         """
         Strategic decision whether to accept another's ultimatum using DRL.
-        Compatible with Paper._handle_ultimatums which passes paper= and population=.
-        """
 
-        # If not strategic, fall back to base implementation (keep compatibility)
+        Args:
+            paper_id: Paper identifier
+            author_list: Current author ordering
+            author_list_after: Proposed new ordering
+
+        Returns:
+            True to accept, False to refuse
+        """
         if not self.is_strategic or paper_id not in self.current_papers:
+            # Fall back to base implementation
             return super().would_accept_chicken_for_paper(
-                paper_id, author_list, author_list_after,
-                paper=paper, population=population
+                paper_id, author_list, author_list_after
             )
 
-        # Prefer the passed-in context; if missing, try to derive from population
+        # Prefer explicit context from the caller (Paper.step)
         if paper is None and population is not None:
             paper = population.active_papers.get(paper_id)
 
         if paper is None or population is None:
-            return True  # safe default if context missing
+            # If we cannot access context, default to accept (safe behavior)
+            return True
 
         # Extract state features
         state = self.drl_agent.extract_state_features(
             self, paper, population, population.network, author_list
         )
 
-        # DRL decision (0 = refuse, 1 = accept)
-        action = self.drl_agent.select_action(state, 'agree', training=False)
+        # Get DRL decision (0 = refuse, 1 = accept)
+        action = self.drl_agent.select_action(
+            state,
+            'agree',
+            training=self.training_mode
+        )
 
         # Record decision
         self.decision_history.append({
@@ -176,33 +184,40 @@ class StrategicAgent(Agent):
             self.n_ultimatums_refused += 1
             return False
 
-    def decide_withdraw_chicken_for_paper(
-            self,
-            paper_id: int,
-            author_list: List[int],
-            paper: Optional[Paper] = None,
-            population: Optional[Population] = None,
-            **kwargs
-    ) -> bool:
+    def decide_withdraw_chicken_for_paper(self,
+                                          paper_id: int,
+                                          author_list: List[int],
+                                          population=None,
+                                          paper=None) -> bool:
         """
         Strategic decision whether to withdraw or insist on ultimatum using DRL.
-        Compatible with calls that pass paper= and population=.
+
+        Args:
+            paper_id: Paper identifier
+            author_list: Current author ordering
+
+        Returns:
+            True to withdraw, False to insist (terminating paper)
         """
         if not self.is_strategic:
+            # Fall back to base implementation
             return super().decide_withdraw_chicken_for_paper(paper_id, author_list)
 
         if paper is None and population is not None:
             paper = population.active_papers.get(paper_id)
 
         if paper is None or population is None:
-            return True
+            return True  # default withdraw if no context
 
+        # Extract state features
         state = self.drl_agent.extract_state_features(
             self, paper, population, population.network, author_list
         )
 
+        # Get DRL decision (0 = insist/terminate, 1 = withdraw)
         action = self.drl_agent.select_action(state, 'pull', training=False)
 
+        # Record decision
         self.decision_history.append({
             'paper_id': paper_id,
             'week': paper.current_week,
@@ -213,11 +228,11 @@ class StrategicAgent(Agent):
 
         if action == 1:
             self.n_ultimatums_pulled += 1
-            return True
+            return True  # Withdraw
         else:
             self.n_ultimatums_insisted += 1
             self.n_papers_destroyed += 1
-            return False
+            return False  # Insist (terminate paper)
 
     def _get_paper_object(self, paper_id: int) -> Optional[Paper]:
         """
@@ -345,10 +360,8 @@ class DRLSimulationIntegrator:
                 strategic.utilities_by_paper = agent.utilities_by_paper.copy()
                 strategic.total_utility = agent.total_utility
 
-                # Replace in population
                 population.agents[i] = strategic
-
-        population.agent_dict = {a.get_id(): a for a in population.agents}
+                population.agent_dict[strategic.get_id()] = strategic  # חשוב!
 
         return population
 
@@ -377,6 +390,9 @@ class DRLSimulationIntegrator:
 
             # Make population mixed (strategic + greedy)
             self.create_mixed_population(simulator.population)
+            for agent in simulator.population.agents:
+                if isinstance(agent, StrategicAgent):
+                    agent.training_mode = True
 
             # Run episode with training
             episode_stats = self.trainer.train_episode(simulator)
@@ -421,6 +437,9 @@ class DRLSimulationIntegrator:
             # Reset and run simulation
             simulator.reset()
             self.create_mixed_population(simulator.population, strategic_fraction=0.5)
+            for agent in simulator.population.agents:
+                if isinstance(agent, StrategicAgent):
+                    agent.training_mode = False
 
             # Run simulation
             sim_results = simulator.run(progress_interval=0)

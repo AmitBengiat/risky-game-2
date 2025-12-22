@@ -36,8 +36,8 @@ class Main:
 
         # Create simulator with default parameters
         sim = Simulator(
-            n_agents=200,
-            n_steps=60,
+            n_agents=25000,
+            n_steps=1565,
             papers_per_round_min=0,
             papers_per_round_max=100,
             lambda_friendship=3.0,

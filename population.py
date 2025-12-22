@@ -50,6 +50,7 @@ class Population:
         """
         self.agents = agents
         self.network = network
+        self.n_agents = len(agents)
         self.agent_dict = {agent.get_id(): agent for agent in agents}
         self.discount_rate = discount_rate if discount_rate is not None else DEFAULT_DISCOUNT_RATE
 
@@ -485,6 +486,17 @@ class Population:
 
         # Override Paper's utility generation with our global factors
         for agent_id in clique:
+            # Get agent FIRST (otherwise 'agent' is undefined)
+            agent = self.get_by_id(agent_id)
+            if agent is None:
+                print(f"Warning: Agent id {agent_id} not found, skipping")
+                continue
+
+            # Check capacity
+            if not agent.can_join_new_paper():
+                print(f"Warning: Agent {agent.get_id()} at capacity, skipping")
+                continue
+
             # Generate utilities with GLOBAL FACTORS
             finish_utility = np.random.uniform(
                 UTILITY_FINISH_MIN_BASE * UTILITY_FACTOR,
@@ -502,7 +514,6 @@ class Population:
             }
 
             # Register paper with agent
-            agent = self.get_by_id(agent_id)
             agent.join_paper(paper_id, finish_utility, position_utilities)
 
             # Initialize contributions
