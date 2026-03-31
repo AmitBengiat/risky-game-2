@@ -1,10 +1,4 @@
-# Friends, Foes, and First Authors
-### A Game-Theoretic Agent-Based Simulation of Academic Co-Authorship Networks
-
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-> **Paper:** *Friends, Foes, and First Authors: A Game Theory Model of How Power Plays Rewrite Academic Co-Authorship Networks*
+A Game Theory Model of How Power Plays Rewrite Academic Co-Authorship Networks*
 > Amit Bengiat, Teddy Lazebnik
 
 ---
