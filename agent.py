@@ -41,6 +41,10 @@ class Agent:
                  contribute_willing_std: float,
                  exploration_rate: float,
                  max_concurrent_papers: int):
+        self.papers_destroyed = 0
+        self.chicken_attempts = 0
+        self.ultimatum_destructions = 0
+        self.total_utility = 0
         """
         Initialize an agent with extended parameters.
 
@@ -115,6 +119,18 @@ class Agent:
         on any paper. Used when choosing seeds for new cliques.
         """
         return len(self.current_papers) == 0
+
+    def get_active_papers(self) -> List[int]:
+        """
+        Get list of paper IDs the agent is currently working on.
+
+        Returns:
+            List of paper IDs
+        """
+        # Initialize if not exists
+        if not hasattr(self, 'active_paper_ids'):
+            self.active_paper_ids = []
+        return self.active_paper_ids.copy()
 
     def join_paper(self, paper_id: int, utility_finish: float, utility_positions: List[float]):
         """
