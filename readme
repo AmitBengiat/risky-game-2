@@ -1,1 +1,206 @@
+# Friends, Foes, and First Authors
+### A Game-Theoretic Agent-Based Simulation of Academic Co-Authorship Networks
 
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> **Paper:** *Friends, Foes, and First Authors: A Game Theory Model of How Power Plays Rewrite Academic Co-Authorship Networks*
+> Amit Bengiat, Teddy Lazebnik
+
+---
+
+## Abstract
+
+Scientific research increasingly depends on multi-author collaboration, yet the systems used to allocate authorship credit remain vulnerable to conflict, strategic behavior, and project breakdown. In this study, we develop a repeated, networked game-theoretic model of co-authorship in which researchers form collaborations over time, accumulate reputation through an evolving friendship network, and — in a subset of cases — learn strategic behavior through **Deep Reinforcement Learning (DRL)**. Using large-scale agent-based simulations, we compare myopic and forward-looking authors across mixed populations.
+
+We find that strategic agents do not raise fewer ultimatums than greedy agents, but instead **learn to avoid insisting after rejection**, thereby eliminating destructive manuscript termination. As strategic prevalence increases, paper destruction falls from **0.120 → 0.000**, completion rates rise from **0.853 → 0.970**, and strategic agents obtain a utility premium of **20–31%** over greedy peers, while overall inequality remains stable.
+
+---
+
+## Table of Contents
+
+- [Code Usage](#code-usage)
+- [The Algorithm](#the-algorithm)
+- [Repository Structure](#repository-structure)
+- [Key Parameters](#key-parameters)
+- [Results Summary](#results-summary)
+- [How to Cite](#how-to-cite)
+- [Dependencies](#dependencies)
+- [Contact](#contact)
+
+---
+
+## Code Usage
+
+### Clone and install
+```bash
+git clone https://github.com/AmitBengiat/risky-game-2.git
+cd risky-game-2
+pip install -r requirements.txt
+```
+
+### Run the simulation
+The entry point for a full simulation run is `main.py`. Edit the configuration at the top of the file to set the strategic agent percentage and other parameters, then run:
+```bash
+python main.py
+```
+Output is saved automatically to `evaluation_results_<timestamp>/`.
+
+### Train the DRL policy
+```bash
+python train_drl.py
+```
+Training results (model weights, convergence plots) are saved to `training_results_<timestamp>/`.
+
+### Generate figures
+Each plotting script can be run independently after a simulation has completed. Point it to the evaluation results directory by editing `DEFAULT_DIR` at the top of the script:
+
+```bash
+python ploter.py                             # Core outcome figures
+python 3D_graph_of_utility_2.0.py           # 3D utility distribution
+python contributions_and_utilities_ploter.py # Contribution and utility plots
+python fig3_ploter.py                        # Figure 3
+python plot_training_utility_distribution.py # Training convergence plots
+python 2D_linear_regression.py              # Linear regression trend overlays
+```
+
+---
+
+## The Algorithm
+
+The simulation is built from four interconnected components:
+
+**1. Friendship network construction** (`network.py`)
+A weighted undirected graph over all researchers, initialized via a Poisson degree distribution (λ=3). Edge weights encode relationship strength and evolve dynamically: successful papers strengthen ties (+0.1), withdrawn ultimatums weaken them (−0.05), and insistence that destroys a paper severs them entirely, with reputational penalties propagating outward through the network.
+
+**2. Paper formation and ultimatum game** (`paper.py`, `simulator.py`)
+At each time step, idle researchers form collaboration cliques sampled from a Poisson distribution (capped at 8 authors). Papers run for a random duration drawn from Uniform[8, 88] weeks. At any point, an author may issue an ultimatum demanding a better authorship position. If rejected, a *greedy* author may insist — destroying the paper — while a *strategic* author learns via DRL to always withdraw peacefully.
+
+**3. Greedy agent baseline** (`agent.py`, `population.py`)
+Greedy agents optimize only the utility from the current manuscript, ignoring long-run reputational and network consequences. They follow the original single-paper ultimatum game rules.
+
+**4. Strategic agents via Deep Reinforcement Learning** (`agent_drl.py`, `train_drl.py`, `integration_drl.py`, `training_manager.py`, `population_drl.py`)
+Strategic agents are trained with a **multi-head DQN** that observes a 27-dimensional state vector (14 paper features, 8 agent history features, 5 network features) and produces separate Q-value heads for three decisions: *raise*, *agree*, and *pull-back*. Training uses ε-greedy exploration over 500 episodes with a shared replay buffer (100,000 transitions) and gradual conversion of the population from greedy to strategic.
+
+---
+
+## Repository Structure
+
+```
+risky-game-2/
+│
+├── main.py                               # Entry point — run the full simulation
+├── simulator.py                          # Core simulation loop
+├── agent.py                              # Greedy agent logic
+├── agent_drl.py                          # Strategic DRL agent (inference)
+├── network.py                            # Friendship network construction and dynamics
+├── paper.py                              # Paper lifecycle, contributions, ultimatum game
+├── population.py                         # Population management (greedy)
+├── population_drl.py                     # Population management (mixed greedy + strategic)
+├── utils.py                              # Shared utility functions
+│
+├── train_drl.py                          # DRL training entry point (500 episodes)
+├── training_manager.py                   # Episode loop, conversion schedule, buffer
+├── integration_drl.py                    # Connects DRL policy to the simulation
+│
+├── ploter.py                             # Core outcome figures
+├── fig3_ploter.py                        # Figure 3
+├── contributions_and_utilities_ploter.py # Contribution and utility distribution plots
+├── 3D_graph_of_utility_2.0.py            # 3D utility distribution across compositions
+├── Visualization_fix_for_the_3D_graph.py # Camera/legend fix for the 3D figure
+├── plot_training_utility_distribution.py # Training convergence plots
+├── 2D_linear_regression.py              # Linear regression trend overlays
+│
+├── evaluation_results_20260223_181936/   # Example evaluation output directory
+│   ├── simulation_detailed_000pct_strategic.json
+│   ├── simulation_detailed_010pct_strategic.json
+│   ├── ...
+│   └── simulation_detailed_100pct_strategic.json
+│
+├── training_results_20251227_073925/     # Example training output directory
+│
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## Key Parameters
+
+| Category | Parameter | Default Value |
+|:---|:---|:---:|
+| Population | Number of agents | 10,000 |
+| Population | Simulation steps | 1,565 |
+| Network | Friendship degree λ | 3.0 |
+| Network | Exploration mean | 0.05 |
+| Collaboration | Max clique size | 8 |
+| Collaboration | Paper duration | [8, 88] weeks |
+| Reputation | Success reinforcement δ | 0.1 |
+| Reputation | Withdrawal penalty δ | 0.05 |
+| Reputation | Base reputation penalty γ | 0.2 |
+| Reputation | Distance decay rate α | 1.0 |
+| DRL | Learning rate | 1e-4 |
+| DRL | Discount factor γ_RL | 0.99 |
+| DRL | Training episodes | 500 |
+| DRL | Replay buffer size | 100,000 |
+| DRL | Batch size | 32 |
+| DRL | Initial ε | 1.0 → 0.01 |
+
+Full parameter description is available in Table 1 of the paper.
+
+---
+
+## Results Summary
+
+| Strategic % | Completion Rate | Destruction Rate | Mean Utility (Strategic) | Mean Utility (Greedy) |
+|:-----------:|:---------------:|:----------------:|:------------------------:|:---------------------:|
+| 0%   | 0.853 | 0.120 | —      | 27,396 |
+| 10%  | 0.869 | 0.105 | 35,010 | 26,765 |
+| 50%  | 0.914 | 0.057 | 32,142 | 25,786 |
+| 100% | 0.970 | 0.000 | 30,759 | —      |
+
+The Gini coefficient of cumulative utilities remains stable at 0.211–0.227 across all compositions, indicating that the shift toward strategic behavior raises the overall level of academic output **without altering its distribution**.
+
+---
+
+## How to Cite
+
+Please cite the following paper if you compare, use, or build on this work:
+
+```bibtex
+@article{bengiat2026friends,
+  author  = {Bengiat, Amit and Lazebnik, Teddy},
+  title   = {Friends, Foes, and First Authors: A Game Theory Model of How 
+             Power Plays Rewrite Academic Co-Authorship Networks},
+  year    = {2026}
+}
+```
+
+---
+
+## Dependencies
+
+```
+numpy
+matplotlib
+scipy
+torch
+```
+
+Install all dependencies with:
+```bash
+pip install -r requirements.txt
+```
+
+---
+
+## Bug Reports
+
+Report issues via the [GitHub Issues](https://github.com/AmitBengiat/risky-game-2/issues) page. Guaranteed reply as fast as we can 🙂
+
+---
+
+## Contact
+
+- **Amit Bengiat** — [amit.bengiat10@gmail.com](mailto:amit.bengiat10@gmail.com) | Department of Information Sciences, Bar Ilan University
+- **Teddy Lazebnik** — Department of Information Science, University of Haifa & Department of Computing, Jönköping University
