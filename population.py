@@ -234,17 +234,12 @@ class Population:
         print(f"Free agents available for new collaborations: {n_agents_free}")
         print(f"Initial clique sizes: {[len(self.active_papers[pid].author_ids) for pid in initial_paper_ids]}")
 
-    def get_by_id(self, agent_id: int) -> Optional[Agent]:
-        """
-        Get agent by ID.
-
-        Args:
-            agent_id: Agent ID to retrieve
-
-        Returns:
-            Agent object or None if not found
-        """
-        return self.agent_dict.get(agent_id)
+    def get_by_id(self, agent_id: int):
+        """Get agent by ID."""
+        for agent in self.agents:
+            if agent.get_id() == agent_id:
+                return agent
+        return None
 
     def form_new_cliques(self,
                          lambda_k: float = 3.0,
@@ -524,37 +519,89 @@ class Population:
         self.active_papers[paper_id] = paper
         return paper_id
 
-    def step_all_papers(self) -> Dict:
+    def step_all_papers(self, drl_integrator=None) -> Dict:
         """
-        Execute one time step for all active papers.
+        Advance all active papers by one step.
+
+        Args:
+            drl_integrator: Optional DRL integrator for strategic decisions
 
         Returns:
-            Dictionary with step results for all papers
+            Dictionary mapping paper_id to step results
         """
-        step_results = {}
-        completed_this_step = []
-        terminated_this_step = []
+        results = {}
+        papers_to_complete = []
+        papers_to_terminate = []
 
-        # Step each active paper
         for paper_id, paper in list(self.active_papers.items()):
-            result = paper.step(self)
-            step_results[paper_id] = result
+            # Pass DRL integrator to paper step
+            step_result = paper.step(self, drl_integrator=drl_integrator)
+            results[paper_id] = step_result
 
-            # Check paper status
-            if result['status'] == 'completed':
-                completed_this_step.append(paper_id)
-            elif result['status'] == 'terminated':
-                terminated_this_step.append(paper_id)
+            if step_result.get('status') == 'completed':
+                papers_to_complete.append(paper_id)
+            elif step_result.get('status') == 'terminated':
+                papers_to_terminate.append(paper_id)
 
         # Handle completed papers
-        for paper_id in completed_this_step:
-            self._handle_paper_completion(paper_id)
+        for paper_id in papers_to_complete:
+            paper = self.active_papers.pop(paper_id)
+            self.completed_papers.append(paper)
+            self.network.update_friendship_success(paper_id)
+
+            for author_id in paper.author_ids:
+                agent = self.get_by_id(author_id)
+                agent.leave_paper(paper_id)
+
+                if hasattr(agent, 'active_paper_ids') and paper_id in agent.active_paper_ids:
+                    agent.active_paper_ids.remove(paper_id)
+
+            # Update agent utilities
+            final_results = paper.get_final_results()
+            for author_id, utility_info in final_results.get('utilities', {}).items():
+                agent = self.get_by_id(author_id)
+                agent.total_utility += utility_info['utility']
 
         # Handle terminated papers
-        for paper_id in terminated_this_step:
-            self._handle_paper_termination(paper_id)
+        for paper_id in papers_to_terminate:
+            paper = self.active_papers.pop(paper_id)
+            self.terminated_papers.append(paper)
 
-        return step_results
+            # Remove from agent's active papers list
+            for author_id in paper.author_ids:
+                agent = self.get_by_id(author_id)
+                agent.leave_paper(paper_id)
+
+                if hasattr(agent, 'active_paper_ids') and paper_id in agent.active_paper_ids:
+                    agent.active_paper_ids.remove(paper_id)
+                agent.papers_destroyed += 1
+
+            # Update network on termination
+            if paper.ultimatum_history:
+                last_ultimatum = paper.ultimatum_history[-1]
+                if last_ultimatum.get('outcome') == 'terminated':
+                    terminating_agent = last_ultimatum.get('terminating_agent')
+                    contributions = {
+                        aid: paper.contributions[aid] + paper.chicken_contributions[aid]
+                        for aid in paper.author_ids
+                    }
+                    self.network.update_friendship_termination(
+                        paper_id, terminating_agent, contributions
+                    )
+
+            # Update agent destruction counts
+            for author_id in paper.author_ids:
+                agent = self.get_by_id(author_id)
+                agent.papers_destroyed += 1
+
+        return results
+
+    def get_by_id(self, agent_id: int):
+        """Get agent by ID."""
+        for agent in self.agents:
+            if agent.get_id() == agent_id:
+                return agent
+        return None
 
     def _handle_paper_completion(self, paper_id: int):
         """

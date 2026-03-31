@@ -51,5 +51,5 @@ if __name__ == "__main__":
     # Example:
     # results_dir = r"C:\Users\AMIT\Desktop\risky-game-2\drl_results_20251218_100203"
     #results_dir = input("Enter results_dir path (drl_results_...): ").strip().strip('"')
-    results_dir = r"C:\Users\AMIT\Desktop\risky-game-2\drl_results_20251222_145452"
+    results_dir = r"C:\Users\AMIT\Desktop\risky-game-2\checkpoints\final_model_metrics.json"
     plot_mean_std_utility(results_dir)
