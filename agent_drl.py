@@ -197,7 +197,9 @@ class StateExtractor:
                 break
 
         # Path-based connectivity (limited sample for efficiency)
-        reachable = network.get_reachable_agents(agent_id)
+        # Only the first 20 entries and min(count/50, 1) are used, so the first 50 entries
+        # (same order and values as get_reachable_agents) give identical features.
+        reachable = network.get_reachable_agents_prefix(agent_id, 50)
         avg_path_strength = np.mean(list(reachable.values())[:20]) if reachable else 0
         n_reachable = min(len(reachable) / 50, 1)  # normalize
 

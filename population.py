@@ -234,13 +234,6 @@ class Population:
         print(f"Free agents available for new collaborations: {n_agents_free}")
         print(f"Initial clique sizes: {[len(self.active_papers[pid].author_ids) for pid in initial_paper_ids]}")
 
-    def get_by_id(self, agent_id: int):
-        """Get agent by ID."""
-        for agent in self.agents:
-            if agent.get_id() == agent_id:
-                return agent
-        return None
-
     def form_new_cliques(self,
                          lambda_k: float = 3.0,
                          max_clique_size: int = 6,
@@ -255,11 +248,16 @@ class Population:
         consecutive_failures = 0  # Track consecutive failures
         max_consecutive_failures = 10  # Give up after 10 failed attempts
 
+        # Agents that still have capacity for additional papers, and the idle ones among them
+        # (both in self.agents order). They are built once and then updated incrementally:
+        # only the members of a newly created paper change state (join_paper adds a paper),
+        # so removing those who lost capacity / stopped being idle gives exactly the lists a
+        # full rescan would produce, in the same order.
+        available_agents = [agent for agent in self.agents if agent.can_join_new_paper()]
+        idle_agents = [agent for agent in available_agents if agent.is_idle()]
+
         # Continue creating cliques as long as there are available researchers
         while True:
-            # Get agents that still have capacity for additional papers
-            available_agents = [agent for agent in self.agents if agent.can_join_new_paper()]
-
             # Need at least 2 agents for a paper
             if len(available_agents) < 2:
                 break
@@ -269,8 +267,6 @@ class Population:
                 break
 
             # Choose initiator - MUST be idle (no active papers)
-            idle_agents = [agent for agent in available_agents if agent.is_idle()]
-
             # If there are no idle agents left, we stop forming new cliques this round
             if not idle_agents:
                 break
@@ -285,6 +281,12 @@ class Population:
                 paper_id = self._create_paper_from_clique(clique)
                 new_paper_ids.append(paper_id)
                 consecutive_failures = 0  # Reset failure counter on success
+                for member_id in clique:
+                    member = self.get_by_id(member_id)
+                    if member in available_agents and not member.can_join_new_paper():
+                        available_agents.remove(member)
+                    if member in idle_agents and not member.is_idle():
+                        idle_agents.remove(member)
             else:
                 consecutive_failures += 1
                 # If we've failed too many times in a row, give up
@@ -331,18 +333,22 @@ class Population:
         backtrack_attempts = 0
         max_backtrack = len(available_agents)
 
+        # Set view of the available agents for O(1) membership tests
+        # (Agent has no __eq__/__hash__ override, so set membership == list membership).
+        available_set = set(available_agents)
+
         # Iterative recruitment until target size reached
         while len(clique) < target_size:
             # Focal author chooses next collaborator
             if random.random() < focal_author.exploration_rate:
                 # Exploration: select from all reachable agents based on path strength
                 next_agent_id = self._select_by_exploration(
-                    focal_author, clique, available_agents
+                    focal_author, clique, available_set
                 )
             else:
                 # Exploitation: select from immediate neighbors
                 next_agent_id = self._select_by_exploitation(
-                    focal_author, clique, available_agents
+                    focal_author, clique, available_set
                 )
 
             if next_agent_id is not None:
@@ -386,6 +392,8 @@ class Population:
             Selected agent ID or None
         """
         selector_id = selector.get_id()
+        if not isinstance(available_agents, (set, frozenset)):
+            available_agents = set(available_agents)
 
         # Get all reachable agents with their path strengths
         reachable = self.network.get_reachable_agents(selector_id)
@@ -435,6 +443,8 @@ class Population:
             Selected agent ID or None
         """
         selector_id = selector.get_id()
+        if not isinstance(available_agents, (set, frozenset)):
+            available_agents = set(available_agents)
         neighbors = self.network.get_neighbors(selector_id)
 
         # Filter for available neighbors not already in clique
@@ -597,11 +607,8 @@ class Population:
         return results
 
     def get_by_id(self, agent_id: int):
-        """Get agent by ID."""
-        for agent in self.agents:
-            if agent.get_id() == agent_id:
-                return agent
-        return None
+        """Get agent by ID (O(1) lookup via agent_dict; same result as a linear scan since IDs are unique)."""
+        return self.agent_dict.get(agent_id)
 
     def _handle_paper_completion(self, paper_id: int):
         """

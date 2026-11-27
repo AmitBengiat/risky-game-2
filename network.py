@@ -115,39 +115,49 @@ class Network:
 
     def get_reachable_agents(self, agent_id: int) -> Dict[int, float]:
         """
-        Get all reachable agents with path strengths using a single-source
-        shortest path computation (significantly more efficient).
+        Get all reachable agents with path strengths: for every node reachable from agent_id,
+        the product of edge weights along the (fewest-hop) path found by networkx's
+        single_source_shortest_path; entries with strength 0 are dropped.
+
+        Implemented as one BFS that carries the strength from each node's discoverer
+        (see get_reachable_agents_prefix), which yields the same dict, in the same order,
+        with bit-identical values, without building a path list per node.
         """
-        reachable: Dict[int, float] = {}
+        return self.get_reachable_agents_prefix(agent_id, len(self.friendship_graph))
 
-        # If the agent doesn't have a node in the graph (shouldn't happen, but for safety)
-        if agent_id not in self.friendship_graph:
-            return reachable
+    def get_reachable_agents_prefix(self, agent_id: int, limit: int) -> Dict[int, float]:
+        """
+        Return the first `limit` entries of get_reachable_agents(agent_id), in the same order
+        and with bit-identical strengths, without exploring the whole graph.
 
-        try:
-            # All shortest paths from agent_id to all other nodes
-            paths = nx.single_source_shortest_path(self.friendship_graph, agent_id)
-        except Exception:
-            # If there's some problem with the graph
-            return reachable
+        get_reachable_agents iterates networkx's single_source_shortest_path, which is a
+        level-by-level BFS over G._adj in adjacency order; each node's path extends the path of
+        the node that discovered it. This BFS reproduces that order, and computes each strength
+        as parent_strength * edge_weight, i.e. the same left-to-right product along that path.
+        It stops as soon as `limit` entries (strength > 0, source excluded) have been collected.
+        """
+        result: Dict[int, float] = {}
+        if limit <= 0 or agent_id not in self.friendship_graph:
+            return result
 
-        for other_id, path in paths.items():
-            if other_id == agent_id:
-                continue  # Skip self
-
-            # Calculate the product of weights along the path
-            strength = 1.0
-            if len(path) < 2:
-                continue
-
-            for u, v in zip(path, path[1:]):
-                weight = self.friendship_graph[u][v].get('weight', 1.0)
-                strength *= weight
-
-            if strength > 0:
-                reachable[other_id] = strength
-
-        return reachable
+        adj = self.friendship_graph._adj
+        strength = {agent_id: 1.0}
+        nextlevel = [agent_id]
+        while nextlevel:
+            thislevel = nextlevel
+            nextlevel = []
+            for v in thislevel:
+                sv = strength[v]
+                for w in adj[v]:
+                    if w not in strength:
+                        s = sv * adj[v][w].get('weight', 1.0)
+                        strength[w] = s
+                        nextlevel.append(w)
+                        if s > 0:
+                            result[w] = s
+                            if len(result) >= limit:
+                                return result
+        return result
 
     def create_clique(self, agent_ids: Set[int]) -> int:
         """
