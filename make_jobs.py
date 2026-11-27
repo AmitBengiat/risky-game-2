@@ -110,10 +110,10 @@ def main(argv=None):
             jobs["04_main_eval"].append(ev("generalization_n1000", "drl", small, f, "drl", s,
                                            checkpoint=final("main_s1")))
         jobs["04_main_eval"].append(ev("generalization_n1000", "greedy", small, 0.0, "greedy", s))
-        for s_train in TRAIN_SEEDS[1:]:
-            for f in (0.1, 0.5, 1.0):
+        for s_train in TRAIN_SEEDS[1:]:      # full 10-100% sweep for every trained model (pooled Figs 2-6)
+            for f in FRACTIONS[1:]:
                 jobs["04_main_eval"].append(ev(f"train_seed_{s_train}", "drl", big, f, "drl", s,
-                                               checkpoint=final(f"main_s{s_train}")))
+                                               checkpoint=final(f"main_s{s_train}"), detailed=True))
 
     # ---------------- 5. ablation policies ------------------------------------------------------
     for s in EVAL_SEEDS:
