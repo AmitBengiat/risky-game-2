@@ -45,7 +45,10 @@ class SimConfig:
     position_factor: float = 4.0             # u1(j) = (a - r*0.25) / (j + r'*0.2)
     position_max_initial_reduce: float = 0.25
     position_max_reduce_factor: float = 0.2
-    credit_regime: str = "smooth"            # "smooth" | "top2" (R1#11)
+    credit_regime: str = "smooth"            # "smooth" (code) | "paper" ((1-eta)/(j+xi), Sec. 3.1) | "top2" (R1#11)
+    eta_min: float = 0.5                     # "paper" regime: eta ~ U[eta_min, eta_max] per author and paper (Table 1)
+    eta_max: float = 0.8
+    xi: float = 0.1                          # "paper" regime: xi (Table 1)
     key_roles: Tuple[float, float, float] = (1.0, 0.8, 0.1)   # top2: first, second, others (x position_factor)
     het_top2_fraction: float = 0.0           # share of agents with "top2" preferences (R1#12)
 
@@ -55,6 +58,7 @@ class SimConfig:
     contribution_std_base: float = 3.0
     min_relative_gain: float = 0.05
     prob_consider: float = 0.01
+    greedy_contrib: str = "raw"              # contribution used by the greedy accept/withdraw rules: "raw" | "share" (Eq. 2)
 
     # ---- reputation / friendship dynamics -------------------------------------
     delta_success: float = 0.1
@@ -125,6 +129,7 @@ def apply_config(cfg: SimConfig):
     _agent.CONTRIBUTION_STD_BASE = cfg.contribution_std_base
     _agent.MIN_RELATIVE_GAIN_FOR_ULTIMATUM = cfg.min_relative_gain
     _agent.PROB_CONSIDER_ULTIMATUM_PER_WEEK = cfg.prob_consider
+    _agent.GREEDY_CONTRIB_MODE = cfg.greedy_contrib
     _pop.UTILITY_FACTOR = cfg.utility_factor
     _pop.UTILITY_FINISH_MIN_BASE = cfg.u_finish_min_base
     _pop.UTILITY_FINISH_MAX_BASE = cfg.u_finish_max_base

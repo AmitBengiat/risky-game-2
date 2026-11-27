@@ -563,6 +563,10 @@ class Population:
         regime = "smooth"
         if self.cfg is not None:
             regime = getattr(agent, 'credit_type', None) or self.cfg.credit_regime
+        if regime == "paper":
+            # Sec. 3.1: u1(j) = (1 - eta) / (j + xi), j = 1..n, eta ~ U[eta_min, eta_max] per author and paper
+            eta = np.random.uniform(self.cfg.eta_min, self.cfg.eta_max)
+            return [(1.0 - eta) / (j + self.cfg.xi) for j in range(1, n_positions + 1)]
         if regime == "top2":
             k1, k2, k3 = self.cfg.key_roles
             return [POSITION_UTILITY_FACTOR * (k1 if i == 0 else k2 if i == 1 else k3)

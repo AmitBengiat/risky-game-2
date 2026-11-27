@@ -1,20 +1,18 @@
 # Experiment configuration
 
-* `base_sim.json`: environment (`sim_config.SimConfig`). The defaults reproduce the code of the submitted manuscript.
+* `base_sim.json`: environment (`sim_config.SimConfig`).
 * `base_train.json`: DRL training (`drl_v2.TrainConfig`).
 
-`make_jobs.py` reads both files and writes every job list. To change a setting for all experiments, edit these files and regenerate the jobs.
+`make_jobs.py` reads both files and writes every job list.
 
-## Keys that depend on the advisor's decisions (`paper/revision/advisor_decisions_he.md`)
+## Final settings (advisor decisions, `paper/revision/decisions/`)
 
-| Decision | File / key | Current value (submitted code) | Recommended |
-|---|---|---|---|
-| 1 Normalize contributions in φ, clip φ | `base_sim.phi_contrib`, `base_sim.clip_phi` | `"raw"`, `false` | `"share"`, `true` |
-| 2 Time unit of ρ | `base_train.gamma_week`, `base_sim.rho_per_step` | `0.99906` (=5%/yr), `0.0` | per year: `0.99906`, `0.000939` |
-| 3 Credit window W | `base_train.credit_mode`, `base_train.credit_window` | `"paper"`, `0` | `"horizon"`, `52` or `104` |
-| 4 Withdrawal penalty | `base_sim.apply_withdraw_penalty` | `false` | `true` |
-| 5–6 u¹ form and Table 1 values | (code values kept: `position_factor` 4, `theta` 0.3, `alpha` 2, `utility_factor` 5) | — | align the text |
-| 8 Credit regime | `credit_regime: "top2"`, `key_roles` | A: top two positions | A |
-| 9 Alternative topology | `topology: "lognormal_config"`, `lognormal_sigma` | log-normal configuration model | — |
-| 13 Update frequency | `base_train.train_every` | `4` | — |
-| 14 Episodes | `base_train.episodes` | `500` | — |
+| Decision | Key | Value |
+|---|---|---|
+| Normalized contributions in φ (Eq. 2), φ clipped to [0,1] | `phi_contrib`, `clip_phi` | `"share"`, `true` |
+| Table 1 reputation values | `theta`, `alpha` | 0.5, 1.0 |
+| Withdrawal penalty δ_withdraw = 0.05 (friendship ties, Sec. 2.2) | `apply_withdraw_penalty`, `delta_withdraw` | `true`, 0.05 |
+| ρ = 0.001 per week; γ_RL = (1+ρ)^-1 per week | `rho_per_step`, `gamma_week` | 0.001, 0.999001 |
+| Reward: publication utility + withdrawal penalty (δ·u⁰u¹(j)) + destruction penalty (λ·share·u⁰); no shaping, no credit window | `drl_v2` | — |
+| Semi-Markov Double DQN, target network, update every 4 decisions, 500 episodes | `train_every`, `episodes`, `target_update_steps` | 4, 500, 1000 |
+| Utility scale: code values kept (u⁰ ∈ [50,500], u¹ = (4−η)/(j+ξ), η ∈ [0,0.25], ξ ∈ [0,0.2]); the paper's Table 1 and Sec. 3.1 will be corrected to these values | `utility_factor`, `credit_regime` | `5.0`, `"smooth"` |

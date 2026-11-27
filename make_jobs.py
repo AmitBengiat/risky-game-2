@@ -66,14 +66,14 @@ def main(argv=None):
         train_runs[f"abl_lambda{lam:g}_s1"] = (sim(n_agents=a.n_small), tr(seed=1, lambda_destr=lam))
     train_runs["abl_nospill_s1"] = (sim(n_agents=a.n_small, spillover=False), tr(seed=1))
     train_runs["abl_nospill_lambda0_s1"] = (sim(n_agents=a.n_small, spillover=False), tr(seed=1, lambda_destr=0.0))
-    # sensitivity parameters for which the policy is retrained (reputation strength, discounting)
-    sens_retrain = {"rep_low": dict(gamma=base_sim.get("gamma", 0.2) / 2, theta=base_sim.get("theta", 0.3) / 2),
-                    "rep_high": dict(gamma=base_sim.get("gamma", 0.2) * 2, theta=base_sim.get("theta", 0.3) * 2)}
-    for name, kw in sens_retrain.items():
-        train_runs[f"sens_{name}_s1"] = (sim(n_agents=a.n_small, **kw), tr(seed=1))
-    g = base_train.get("gamma_week", 0.99906)
-    for name, gw in {"disc_low": 1 - (1 - g) / 2, "disc_high": 1 - (1 - g) * 2}.items():
-        train_runs[f"sens_{name}_s1"] = (sim(n_agents=a.n_small), tr(seed=1, gamma_week=gw))
+    # sensitivity parameters for which the policy is retrained: gamma, theta, rho (advisor decision 10)
+    g0, th0 = base_sim.get("gamma", 0.2), base_sim.get("theta", 0.5)
+    sens_retrain = {"gamma_low": (dict(gamma=g0 / 2), {}), "gamma_high": (dict(gamma=g0 * 2), {}),
+                    "theta_low": (dict(theta=th0 / 2), {}), "theta_high": (dict(theta=th0 * 2), {})}
+    for rho in (0.05, 0.01):                       # rho = 0.001 is the baseline
+        sens_retrain[f"rho{rho:g}"] = (dict(rho_per_step=rho), dict(gamma_week=1 / (1 + rho)))
+    for name, (s_kw, t_kw) in sens_retrain.items():
+        train_runs[f"sens_{name}_s1"] = (sim(n_agents=a.n_small, **s_kw), tr(seed=1, **t_kw))
     train_runs["credit_top2_s1"] = (sim(n_agents=a.n_small, credit_regime="top2"), tr(seed=1))
     for run, (s_cfg, t_cfg) in train_runs.items():
         jobs["01_train"].append({"train": True, "sim": s_cfg, "train_cfg": t_cfg,
@@ -129,7 +129,7 @@ def main(argv=None):
     # ---------------- 6. one-at-a-time sensitivity at n=1000 (R1#9, R2#8) -----------------------
     bs = base_sim
     fixed = {
-        "alpha_low": dict(alpha=bs.get("alpha", 2.0) / 2), "alpha_high": dict(alpha=bs.get("alpha", 2.0) * 1.5),
+        "alpha_low": dict(alpha=bs.get("alpha", 1.0) / 2), "alpha_high": dict(alpha=bs.get("alpha", 1.0) * 2),
         "density_low": dict(lambda_friendship=bs.get("lambda_friendship", 3.0) / 2),
         "density_high": dict(lambda_friendship=bs.get("lambda_friendship", 3.0) * 2),
         "explore_low": dict(exploration_mean=0.01, exploration_std=0.005),
@@ -139,6 +139,8 @@ def main(argv=None):
         "team_small": dict(lambda_clique=2.0, max_clique_size=4),
         "team_large": dict(lambda_clique=5.0, max_clique_size=12),
         "init_weak": dict(mu_weight=0.3), "init_strong": dict(mu_weight=0.7),
+        "init_sd_low": dict(sigma_weight=0.1), "init_sd_high": dict(sigma_weight=0.3),
+        "topology_lognormal": dict(topology="lognormal_config"),
     }
     for s in SENS_SEEDS:
         for name, kw in fixed.items():
@@ -146,7 +148,7 @@ def main(argv=None):
                 jobs["06_sensitivity"].append(ev("sensitivity", name, sim(n_agents=a.n_small, **kw), f,
                                                  "drl" if f > 0 else "greedy", s,
                                                  checkpoint=final("main_s1") if f > 0 else None))
-        for name, kw in {**sens_retrain, "disc_low": {}, "disc_high": {}}.items():
+        for name, (kw, _) in sens_retrain.items():
             for f in (0.0, 0.5, 1.0):
                 jobs["06_sensitivity"].append(ev("sensitivity", name, sim(n_agents=a.n_small, **kw), f,
                                                  "drl" if f > 0 else "greedy", s,

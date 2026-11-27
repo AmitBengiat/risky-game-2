@@ -1,25 +1,24 @@
 """
-Corrected DRL policy and training (revision; R1#4-#6, R2#9-#11).
+Corrected DRL policy and training (revision; R1#4-#6, R2#9-#11), following the Appendix of the manuscript
+and the response letter.
 
 Fixes relative to the submitted implementation (agent_drl.DRLIntegrator + train_drl.py):
   * every decision of all three heads (raise / agree / pull) is stored, including "do not raise";
-    previously only raised ultimatums were stored, with a hard-coded action, so the agree and
-    pull heads were never trained and Q(raise=0) was never fitted;
-  * deferred credit assignment: publication utility is realized only when a paper ends, often
-    many weeks after the decision, so each decision is rewarded when the outcome of its paper is
-    known (and optionally over a further window of W weeks, to credit reputational effects on
-    later collaborations); previously the reward was the utility change at the decision step
-    (almost always 0) plus hand-crafted shaping terms;
-  * no shaping terms; the only reward components are publication utility and the destruction
-    penalty lambda_destr * contribution for the author who insisted (both scaled by reward_scale);
-  * discounting per week with gamma_week ** (weeks between decision and reward);
-  * targets are the realized discounted returns (Monte-Carlo targets for Q(s, a)); each decision is
-    a terminal transition, so no bootstrapping / target network is needed;
-  * minibatch updates are vectorized per head; the network is put in eval mode for acting, so
-    dropout is not applied at decision time (it was active in the submitted evaluation).
-
-The state features (StateExtractor) and the multi-head architecture (MultiHeadDQN) are unchanged
-apart from the feature bug fixes in agent_drl.py.
+    previously only raised ultimatums were stored, with a hard-coded action, so the agree and pull
+    heads were never trained and Q(raise=0) was never fitted;
+  * rewards are the realized outcomes, credited when they become known: publication utility
+    u0*u1(j) when a paper is completed, the destruction penalty -lambda_destr*share*u0 for the author
+    whose insistence destroyed the paper, and the withdrawal penalty -delta_withdraw*u0*u1(j) for an
+    author who withdraws after a rejection; previously the reward was the utility change at the
+    decision step (almost always 0) plus hand-crafted shaping terms, which are removed;
+  * semi-Markov Double DQN: a transition runs from one decision of an agent to that agent's next
+    decision. Its reward is the agent's rewards realized in between, each discounted by
+    gamma_week ** (weeks since the decision), and the target bootstraps with
+    gamma_week ** (weeks until the next decision) * Q_target(next state), so the consequences of a
+    decision for later collaborations enter through the learned value of the next state;
+  * gamma_week = (1 + rho)^-1 per week (single discount, R1#5);
+  * minibatch updates are vectorized per head; the network is in eval mode when acting, so dropout
+    is not applied at decision time (it was active in the submitted evaluation).
 """
 import json
 import math
@@ -37,7 +36,6 @@ import torch.nn.functional as F
 from agent_drl import MultiHeadDQN, StateExtractor
 from sim_config import SimConfig, set_global_seed
 
-
 HEADS = ("raise", "agree", "pull")
 
 
@@ -45,7 +43,7 @@ HEADS = ("raise", "agree", "pull")
 class TrainConfig:
     episodes: int = 500
     seed: int = 0                          # training seed (episode e uses seed*100000 + e)
-    target_fraction: float = 0.8           # strategic share reached at `target_episode`
+    target_fraction: float = 0.8           # strategic share reached at `target_episode` (Appendix)
     target_episode: int = 400
     conversion_every: int = 10             # convert k greedy agents every this many episodes
     start_all_greedy: bool = True
@@ -56,10 +54,10 @@ class TrainConfig:
     batch_size: int = 32
     buffer_size: int = 100000
     train_every: int = 4                   # gradient step every k stored transitions
-    gamma_week: float = 0.99906            # weekly discount; (1.05)**(-1/52) = 5% per year  [decision #2]
-    credit_mode: str = "paper"             # "paper" | "horizon"                              [decision #3]
-    credit_window: int = 0                 # W weeks after the paper ends (credit_mode="horizon")
+    target_update_steps: int = 1000        # copy the online network to the target network every k simulation weeks
+    gamma_week: float = 1 / 1.001          # (1 + rho)^-1 per week, rho = 0.001
     lambda_destr: float = 1.0              # destruction penalty factor (ablation: 0, 0.5, 1, 2)
+    delta_withdraw: float = 0.05           # withdrawal penalty, as a share of the paper's value to the author
     reward_scale: float = 0.01             # u0/100 normalization (Table 1)
     checkpoint_every: int = 10
 
@@ -83,14 +81,14 @@ def _to_tensors(states):
 
 
 class DRLPolicy:
-    """Multi-head DQN policy. training=True: epsilon-greedy and records decisions for credit assignment."""
+    """Multi-head DQN policy. In training mode: epsilon-greedy, and every decision is reported to `tracker`."""
     name = "drl"
 
     def __init__(self, model: Optional[MultiHeadDQN] = None, training: bool = False, epsilon: float = 0.0):
         self.model = model if model is not None else MultiHeadDQN()
         self.training = training
         self.epsilon = epsilon
-        self.pending: Dict[int, List[dict]] = defaultdict(list)   # paper_id -> decisions
+        self.tracker = None
         self.decision_counts = defaultdict(int)
 
     @classmethod
@@ -118,86 +116,81 @@ class DRLPolicy:
                                torch.as_tensor(s[2]).unsqueeze(0), decision_type)
             action = int(q.argmax().item())
         self.decision_counts[(decision_type, action)] += 1
-        if self.training:
-            self.pending[paper.paper_id].append({
-                "agent_id": agent.get_id(), "head": decision_type, "action": action, "state": s,
-                "t": population.current_step})
+        if self.tracker is not None:
+            self.tracker.on_decision(agent.get_id(), s, decision_type, action, population.current_step)
         return action
 
 
-class CreditAssigner:
+class TransitionTracker:
     """
-    Turns pending decisions into (state, head, action, return) transitions once their paper has ended
-    (credit_mode="paper") or once the window after the end has elapsed (credit_mode="horizon").
+    Per strategic agent, keeps the open transition (state, head, action, t, accumulated discounted reward).
+    A new decision closes the previous one with next_state = the new state and dt = weeks in between.
     """
 
     def __init__(self, tcfg: TrainConfig):
         self.t = tcfg
-        self.gains: Dict[int, List] = defaultdict(list)       # agent_id -> [(step, utility gain)]
-        self.last_util: Dict[int, float] = {}
-        self.waiting: List[dict] = []                         # horizon mode: decisions awaiting the window
+        self.open: Dict[int, dict] = {}
+        self.ready: List[tuple] = []
 
-    def track(self, pop):
-        """Record per-agent utility gains of strategic agents at the current step (horizon mode)."""
-        if self.t.credit_mode != "horizon":
-            return
-        for a in pop.agents:
-            if getattr(a, "is_strategic", False):
-                u = getattr(a, "total_utility_undiscounted", 0.0)
-                prev = self.last_util.get(a.get_id(), 0.0)
-                if u != prev:
-                    self.gains[a.get_id()].append((pop.current_step, u - prev))
-                    self.last_util[a.get_id()] = u
+    def on_decision(self, aid, state, head, action, t):
+        prev = self.open.get(aid)
+        if prev is not None:
+            self.ready.append((prev["s"], prev["head"], prev["a"], prev["r"], state, head, t - prev["t"], False))
+        self.open[aid] = {"s": state, "head": head, "a": action, "t": t, "r": 0.0}
 
-    def _paper_terms(self, d, paper, t_end):
-        g = self.t.gamma_week
-        aid = d["agent_id"]
-        r = 0.0
-        if paper.is_completed:
-            util = paper.get_final_results()["utilities"].get(aid, {}).get("utility", 0.0)
-            if self.t.credit_mode == "paper":
-                r += util * g ** (t_end - d["t"])
-        elif paper.is_terminated:
-            last = paper.ultimatum_history[-1] if paper.ultimatum_history else {}
-            if last.get("terminating_agent") == aid and d["head"] in ("raise", "pull"):
-                contrib = paper.contributions.get(aid, 0.0) + paper.chicken_contributions.get(aid, 0.0)
-                r -= self.t.lambda_destr * contrib * g ** (t_end - d["t"])
-        return r
+    def reward(self, aid, value, t):
+        """A reward realized for agent `aid` at week t (in utility units)."""
+        o = self.open.get(aid)
+        if o is not None and value != 0.0:
+            o["r"] += self.t.reward_scale * value * self.t.gamma_week ** (t - o["t"])
 
-    def on_papers_finished(self, policy: DRLPolicy, finished: List, t_now: int) -> List[tuple]:
-        out = []
-        for paper in finished:
-            for d in policy.pending.pop(paper.paper_id, []):
-                r = self._paper_terms(d, paper, t_now)
-                if self.t.credit_mode == "horizon":
-                    d["r_paper"] = r
-                    d["t_due"] = t_now + self.t.credit_window
-                    self.waiting.append(d)
-                else:
-                    out.append((d["state"], d["head"], d["action"], r * self.t.reward_scale))
+    def close_all(self, t):
+        for o in self.open.values():
+            self.ready.append((o["s"], o["head"], o["a"], o["r"], o["s"], o["head"], t - o["t"], True))
+        self.open.clear()
+
+    def pop_ready(self):
+        out, self.ready = self.ready, []
         return out
 
-    def flush_due(self, t_now: int, force: bool = False) -> List[tuple]:
-        """Horizon mode: finalize decisions whose window has elapsed (all of them if force)."""
-        if self.t.credit_mode != "horizon":
-            return []
-        g = self.t.gamma_week
-        out, keep = [], []
-        for d in self.waiting:
-            if force or d["t_due"] <= t_now:
-                horizon_end = min(d["t_due"], t_now)
-                ret = sum(gain * g ** (s - d["t"]) for s, gain in self.gains[d["agent_id"]]
-                          if d["t"] < s <= horizon_end)
-                out.append((d["state"], d["head"], d["action"], (ret + d["r_paper"]) * self.t.reward_scale))
-            else:
-                keep.append(d)
-        self.waiting = keep
-        return out
+
+def credit_step_rewards(pop, res, tracker: TransitionTracker, tcfg: TrainConfig):
+    """Translate this week's paper outcomes into rewards for strategic agents."""
+    t = pop.current_step                      # outcomes of the week that has just been simulated
+    n_comp = sum(1 for r in res.values() if r.get("status") == "completed")
+    n_term = sum(1 for r in res.values() if r.get("status") == "terminated")
+    completed = pop.completed_papers[len(pop.completed_papers) - n_comp:] if n_comp else []
+    terminated = pop.terminated_papers[len(pop.terminated_papers) - n_term:] if n_term else []
+    for p in completed:
+        for aid, info in p.get_final_results()["utilities"].items():
+            if aid in tracker.open:
+                tracker.reward(aid, info["utility"], t)
+    for p in terminated:
+        last = p.ultimatum_history[-1] if p.ultimatum_history else {}
+        aid = last.get("terminating_agent")
+        if aid in tracker.open and tcfg.lambda_destr:
+            total = sum(p.contributions.values()) + sum(p.chicken_contributions.values())
+            own = p.contributions.get(aid, 0.0) + p.chicken_contributions.get(aid, 0.0)
+            share = own / total if total > 0 else 0.0
+            tracker.reward(aid, -tcfg.lambda_destr * share * p.author_utilities[aid]["finish"], t)
+    if tcfg.delta_withdraw:
+        for pid, r in res.items():
+            u = r.get("ultimatum")
+            if u and u.get("outcome") == "withdrawn" and u["agent_id"] in tracker.open:
+                p = pop.active_papers.get(pid)
+                if p is None:
+                    continue
+                util = p.author_utilities[u["agent_id"]]
+                value = util["finish"] * util["positions"][u["current_position"]]
+                tracker.reward(u["agent_id"], -tcfg.delta_withdraw * value, t)
 
 
 class Learner:
     def __init__(self, model: MultiHeadDQN, tcfg: TrainConfig):
         self.model = model
+        self.target = MultiHeadDQN()
+        self.target.load_state_dict(model.state_dict())
+        self.target.eval()
         self.t = tcfg
         self.opt = torch.optim.Adam(model.parameters(), lr=tcfg.learning_rate)
         self.buffer = deque(maxlen=tcfg.buffer_size)
@@ -213,19 +206,35 @@ class Learner:
                 self.since_update = 0
                 self.step()
 
+    def sync_target(self):
+        self.target.load_state_dict(self.model.state_dict())
+
     def step(self):
         batch = random.sample(self.buffer, self.t.batch_size)
+        # Double-DQN bootstrap values, computed per head of the NEXT decision
+        boot = torch.zeros(len(batch))
+        idx_by_next = defaultdict(list)
+        for i, b in enumerate(batch):
+            if not b[7]:
+                idx_by_next[b[5]].append(i)
+        with torch.no_grad():
+            self.model.eval()
+            for head, idx in idx_by_next.items():
+                p, a, n = _to_tensors([batch[i][4] for i in idx])
+                best = self.model(p, a, n, head).argmax(1, keepdim=True)
+                qn = self.target(p, a, n, head).gather(1, best).squeeze(1)
+                disc = torch.as_tensor([self.t.gamma_week ** batch[i][6] for i in idx], dtype=torch.float32)
+                boot[idx] = disc * qn
         self.model.train()
         loss_terms = []
         for head in HEADS:
-            items = [b for b in batch if b[1] == head]
-            if not items:
+            idx = [i for i, b in enumerate(batch) if b[1] == head]
+            if not idx:
                 continue
-            p, a, n = _to_tensors([b[0] for b in items])
-            q = self.model(p, a, n, head)
-            acts = torch.as_tensor([b[2] for b in items]).unsqueeze(1)
-            target = torch.as_tensor([b[3] for b in items], dtype=torch.float32)
-            loss_terms.append(F.mse_loss(q.gather(1, acts).squeeze(1), target))
+            p, a, n = _to_tensors([batch[i][0] for i in idx])
+            q = self.model(p, a, n, head).gather(1, torch.as_tensor([batch[i][2] for i in idx]).unsqueeze(1)).squeeze(1)
+            y = torch.as_tensor([batch[i][3] for i in idx], dtype=torch.float32) + boot[idx]
+            loss_terms.append(F.mse_loss(q, y))
         loss = torch.stack(loss_terms).sum()      # sum of per-head mean losses (as in the submitted code)
         self.opt.zero_grad()
         loss.backward()
@@ -260,39 +269,39 @@ def train(sim_cfg: SimConfig, tcfg: TrainConfig, out_dir: str, resume: Optional[
     if resume:
         ck = torch.load(resume, map_location="cpu", weights_only=False)
         model.load_state_dict(ck["model_state_dict"])
+        learner.target.load_state_dict(ck.get("target_state_dict", ck["model_state_dict"]))
         learner.opt.load_state_dict(ck["optimizer_state_dict"])
         policy.epsilon = ck["epsilon"]
         start_ep = ck["episode"]
 
     metrics_path = os.path.join(out_dir, "metrics.jsonl")
+    sim_steps = 0
     for ep in range(start_ep, tcfg.episodes):
         t0 = time.time()
         n_strat = strategic_count(tcfg, sim_cfg.n_agents, ep)
         cfg_ep = sim_cfg.replace(seed=tcfg.seed * 100000 + ep)
         pop = build_population(cfg_ep, n_strat / sim_cfg.n_agents)
-        policy.pending.clear(); policy.decision_counts.clear()
-        credit = CreditAssigner(tcfg)
-        n_completed = n_terminated = 0
-        n_tr = 0
+        tracker = TransitionTracker(tcfg)
+        policy.tracker = tracker
+        policy.decision_counts.clear()
+        n_completed = n_terminated = n_tr = 0
         for _ in range(sim_cfg.n_steps):
             res = step_population(pop, cfg_ep, policy if n_strat > 0 else None)
-            finished = [pop.completed_papers[-i] for i in range(1, 1 + sum(
-                1 for r in res.values() if r.get("status") == "completed"))]
-            finished += [pop.terminated_papers[-i] for i in range(1, 1 + sum(
-                1 for r in res.values() if r.get("status") == "terminated"))]
             n_completed += sum(1 for r in res.values() if r.get("status") == "completed")
             n_terminated += sum(1 for r in res.values() if r.get("status") == "terminated")
-            credit.track(pop)
-            trs = credit.on_papers_finished(policy, finished, pop.current_step)
-            trs += credit.flush_due(pop.current_step)
+            credit_step_rewards(pop, res, tracker, tcfg)
+            trs = tracker.pop_ready()
             n_tr += len(trs)
             learner.add(trs)
-        trs = credit.flush_due(pop.current_step, force=True)   # truncated windows at the horizon
+            sim_steps += 1
+            if sim_steps % tcfg.target_update_steps == 0:
+                learner.sync_target()
+        tracker.close_all(pop.current_step)       # end of career: no bootstrap after the horizon
+        trs = tracker.pop_ready()
         n_tr += len(trs)
         learner.add(trs)
-        policy.pending.clear()                                  # papers still running at T: no outcome
+        policy.tracker = None
 
-        # strategic-initiator outcomes
         so = defaultdict(int)
         for p in pop.completed_papers + pop.terminated_papers + list(pop.active_papers.values()):
             for u in p.ultimatum_history:
@@ -302,8 +311,7 @@ def train(sim_cfg: SimConfig, tcfg: TrainConfig, out_dir: str, resume: Optional[
         row = {"episode": ep + 1, "n_strategic": n_strat, "epsilon": policy.epsilon,
                "completed": n_completed, "terminated": n_terminated,
                "completion_rate": n_completed / max(1, n_completed + n_terminated),
-               "mean_utility": float(np.mean(utils)),
-               "strategic_ultimatums": dict(so),
+               "mean_utility": float(np.mean(utils)), "strategic_ultimatums": dict(so),
                "decisions": {f"{h}_{a}": c for (h, a), c in policy.decision_counts.items()},
                "transitions": n_tr, "buffer": len(learner.buffer), "updates": learner.updates,
                "mean_loss": float(np.mean(learner.losses[-500:])) if learner.losses else None,
@@ -315,7 +323,8 @@ def train(sim_cfg: SimConfig, tcfg: TrainConfig, out_dir: str, resume: Optional[
 
         policy.epsilon = max(tcfg.epsilon_end, policy.epsilon * tcfg.epsilon_decay)
         if (ep + 1) % tcfg.checkpoint_every == 0 or ep + 1 == tcfg.episodes:
-            torch.save({"model_state_dict": model.state_dict(), "optimizer_state_dict": learner.opt.state_dict(),
+            torch.save({"model_state_dict": model.state_dict(), "target_state_dict": learner.target.state_dict(),
+                        "optimizer_state_dict": learner.opt.state_dict(),
                         "epsilon": policy.epsilon, "episode": ep + 1,
                         "sim_config": sim_cfg.to_dict(), "train_config": tcfg.to_dict()},
                        os.path.join(out_dir, "checkpoints", f"checkpoint_episode_{ep + 1:04d}.pt"))

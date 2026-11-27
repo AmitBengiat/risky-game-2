@@ -12,10 +12,10 @@
  "batch_size": 32,
  "buffer_size": 100000,
  "train_every": 4,
- "gamma_week": 0.99906,
- "credit_mode": "paper",
- "credit_window": 0,
+ "target_update_steps": 1000,
+ "gamma_week": 0.9990009990009991,
  "lambda_destr": 1.0,
+ "delta_withdraw": 0.05,
  "reward_scale": 0.01,
  "checkpoint_every": 10
 }

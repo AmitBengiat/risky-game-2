@@ -138,6 +138,22 @@ class TestPolicies(unittest.TestCase):
         self.assertEqual(r["summary"]["ultimatums"], 0)
 
 
+class TestTransitionTracker(unittest.TestCase):
+    def test_semi_markov_transitions(self):
+        from drl_v2 import TrainConfig, TransitionTracker
+        t = TrainConfig(gamma_week=0.5, reward_scale=1.0)
+        tr = TransitionTracker(t)
+        tr.on_decision(1, "s0", "raise", 1, t=10)
+        tr.reward(1, 8.0, t=12)                 # 8 * 0.5^2 = 2
+        tr.reward(2, 100.0, t=12)               # agent 2 has no open decision: ignored
+        tr.on_decision(1, "s1", "pull", 0, t=13)
+        tr.reward(1, -4.0, t=14)                # -4 * 0.5 = -2
+        tr.close_all(t=20)
+        out = tr.pop_ready()
+        self.assertEqual(out[0], ("s0", "raise", 1, 2.0, "s1", "pull", 3, False))
+        self.assertEqual(out[1], ("s1", "pull", 0, -2.0, "s1", "pull", 7, True))
+
+
 class TestTraining(unittest.TestCase):
     def test_all_heads_are_trained(self):
         import torch

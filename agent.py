@@ -18,6 +18,7 @@ CONTRIBUTION_STD_BASE = 3.0  # Base standard deviation of contribution
 # CHICKEN GAME PARAMETERS
 MIN_RELATIVE_GAIN_FOR_ULTIMATUM = 0.05   # require at least +10% utility improvement
 PROB_CONSIDER_ULTIMATUM_PER_WEEK = 0.01  # 50% chance to even consider an ultimatum each week
+GREEDY_CONTRIB_MODE = "raw"              # "raw" effort units (submitted code) | "share" of the paper total (Eq. 2)
 
 
 
@@ -231,6 +232,14 @@ class Agent:
 
         return best_position
 
+    def _own_contribution(self, paper_id: int, paper=None) -> float:
+        """Contribution used by the greedy rules: raw effort, or share of the paper total (Eq. 2)."""
+        c = self.contributions_by_paper[paper_id]
+        if GREEDY_CONTRIB_MODE == "share" and paper is not None:
+            total = sum(paper.contributions.values())
+            return c / total if total > 0 else 0.0
+        return c
+
     def would_accept_chicken_for_paper(self,
                                        paper_id: int,
                                        author_list: List[int],
@@ -254,7 +263,7 @@ class Agent:
             return True  # No change for me
 
         utilities = self.utilities_by_paper[paper_id]
-        contribution = self.contributions_by_paper[paper_id]
+        contribution = self._own_contribution(paper_id, kwargs.get('paper'))
 
         # Calculate utility loss vs contribution invested (like original code)
         # Original: (personal_utility[old] - personal_utility[new]) * important_paper > contributed
@@ -278,7 +287,7 @@ class Agent:
 
         my_position = author_list.index(self._id)
         utilities = self.utilities_by_paper[paper_id]
-        contribution = self.contributions_by_paper[paper_id]
+        contribution = self._own_contribution(paper_id, kwargs.get('paper'))
 
         # Utility from current position vs losing invested contribution
         current_utility = utilities['positions'][my_position] * utilities['finish']
