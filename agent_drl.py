@@ -110,12 +110,13 @@ class StateExtractor:
         u0 = utility_data.get('finish', 50) / 100  # normalize
         position_utils = utility_data.get('positions', [1.0] * n_authors)
 
-        # Estimate eta and xi from position utilities
+        # Shape of the agent's position-utility curve: relative loss first->second (eta) and
+        # relative credit of the last position (xi); previously xi was a constant 0.1
         if len(position_utils) >= 2:
             eta = max(0, min(1, 1 - position_utils[1] / (position_utils[0] + 0.001)))
-            xi = 0.1  # simplified constant
+            xi = max(0, min(1, position_utils[-1] / (position_utils[0] + 0.001)))
         else:
-            eta, xi = 0.5, 0.1
+            eta, xi = 0.0, 1.0
 
         # Calculate myopic gain
         myopic_gain = StateExtractor._calculate_myopic_gain(
@@ -172,8 +173,8 @@ class StateExtractor:
         ], dtype=np.float32)
 
     @staticmethod
-    def extract_network_features(agent, population):
-        """Extract network context features."""
+    def extract_network_features(agent, population, paper=None):
+        """Extract network context features (co-author ties refer to `paper` when given)."""
         network = population.network
         agent_id = agent.get_id()
 
@@ -187,14 +188,17 @@ class StateExtractor:
 
         # Average weight with co-authors
         avg_coauthor_weight = 0
-        for paper_id, paper in population.active_papers.items():
-            if agent_id in paper.author_ids:
-                coauthors = [aid for aid in paper.author_ids if aid != agent_id]
-                if coauthors:
-                    weights = [network.get_friendship_strength(agent_id, cid)
-                               for cid in coauthors]
-                    avg_coauthor_weight = np.mean(weights)
-                break
+        if paper is None:
+            # legacy behaviour: first active paper of the agent
+            for paper_id, p in population.active_papers.items():
+                if agent_id in p.author_ids:
+                    paper = p
+                    break
+        if paper is not None:
+            coauthors = [aid for aid in paper.author_ids if aid != agent_id]
+            if coauthors:
+                avg_coauthor_weight = np.mean([network.get_friendship_strength(agent_id, cid)
+                                               for cid in coauthors])
 
         # Path-based connectivity (limited sample for efficiency)
         # Only the first 20 entries and min(count/50, 1) are used, so the first 50 entries

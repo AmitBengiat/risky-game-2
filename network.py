@@ -33,8 +33,52 @@ class Network:
         self.alpha = 2.0  # Network decay parameter
         self.epsilon = 0.01  # Minimum edge weight threshold
 
+        # Revision options (defaults = behaviour of the submitted code; see sim_config.SimConfig)
+        self.path_mode = "hop"        # "hop" | "maxprod"
+        self.spillover = True         # reputation spillover to researchers outside the team
+        self.phi_contrib = "raw"      # "raw" | "share"
+        self.clip_phi = False
+        # Diagnostics for R2#6: number of spillover updates and how many had phi >= 1
+        self.phi_count = 0
+        self.phi_ge1_count = 0
+
         # Initialize nodes
         self.friendship_graph.add_nodes_from(range(1, n_agents + 1))
+
+    def configure(self, cfg) -> "Network":
+        """Set network parameters from a SimConfig."""
+        self.delta_success = cfg.delta_success
+        self.delta_withdraw = cfg.delta_withdraw
+        self.gamma = cfg.gamma
+        self.theta = cfg.theta
+        self.alpha = cfg.alpha
+        self.epsilon = cfg.epsilon
+        self.path_mode = cfg.path_mode
+        self.spillover = cfg.spillover
+        self.phi_contrib = cfg.phi_contrib
+        self.clip_phi = cfg.clip_phi
+        return self
+
+    def initialize_lognormal_configuration(self, mean_degree: float, sigma: float,
+                                           mu_weight: float = 0.5, sigma_weight: float = 0.2):
+        """
+        Heterogeneous alternative topology (R2#15): configuration model with a
+        log-normal degree sequence of the given mean; self-loops and multi-edges dropped.
+        Edge weights are drawn as in initialize_friendship_network.
+        """
+        mu = np.log(mean_degree) - sigma ** 2 / 2          # E[lognormal] = mean_degree
+        degrees = np.maximum(0, np.round(np.random.lognormal(mu, sigma, self.n_agents))).astype(int)
+        degrees = np.minimum(degrees, self.n_agents - 1)
+        if degrees.sum() % 2 == 1:
+            degrees[np.argmax(degrees)] -= 1
+        g = nx.configuration_model(degrees.tolist(), seed=int(np.random.randint(0, 2 ** 31 - 1)))
+        for u, v in g.edges():
+            if u == v:
+                continue
+            a, b = u + 1, v + 1                               # agent ids start at 1
+            if not self.friendship_graph.has_edge(a, b):
+                weight = np.clip(np.random.normal(mu_weight, sigma_weight), 0.01, 1.0)
+                self.friendship_graph.add_edge(a, b, weight=weight)
 
     def initialize_friendship_network(self,
                                       lambda_degree: float = 3.0,
@@ -122,8 +166,21 @@ class Network:
         Implemented as one BFS that carries the strength from each node's discoverer
         (see get_reachable_agents_prefix), which yields the same dict, in the same order,
         with bit-identical values, without building a path list per node.
+
+        With path_mode="maxprod" (robustness check, R2#3) the strength is instead the
+        maximum product of weights over all paths (shortest path on -log w).
         """
+        if self.path_mode == "maxprod":
+            return self._get_reachable_agents_maxprod(agent_id)
         return self.get_reachable_agents_prefix(agent_id, len(self.friendship_graph))
+
+    def _get_reachable_agents_maxprod(self, agent_id: int) -> Dict[int, float]:
+        if agent_id not in self.friendship_graph:
+            return {}
+        dist = nx.single_source_dijkstra_path_length(
+            self.friendship_graph, agent_id,
+            weight=lambda u, v, d: -np.log(d.get('weight', 1.0)))
+        return {w: float(np.exp(-d)) for w, d in dist.items() if w != agent_id and np.exp(-d) > 0}
 
     def get_reachable_agents_prefix(self, agent_id: int, limit: int) -> Dict[int, float]:
         """
@@ -148,9 +205,9 @@ class Network:
             nextlevel = []
             for v in thislevel:
                 sv = strength[v]
-                for w in adj[v]:
+                for w, attr in adj[v].items():          # same order as iterating adj[v]
                     if w not in strength:
-                        s = sv * adj[v][w].get('weight', 1.0)
+                        s = sv * attr.get('weight', 1.0)
                         strength[w] = s
                         nextlevel.append(w)
                         if s > 0:
@@ -271,7 +328,16 @@ class Network:
                 if self.friendship_graph.has_edge(terminating_agent, other_agent):
                     self.friendship_graph.remove_edge(terminating_agent, other_agent)
 
+        if not self.spillover:
+            # Ablation: no reputational spillover beyond the team (direct ties are still cut)
+            return
+
         # Calculate max contribution lost
+        if self.phi_contrib == "share":
+            # Contributions normalized to the paper total, as in Eq. (2) of the manuscript
+            total = sum(contributions.get(aid, 0) for aid in members)
+            contributions = {aid: (contributions.get(aid, 0) / total if total > 0 else 0.0)
+                             for aid in members}
         max_contribution = max(contributions.get(agent_id, 0)
                                for agent_id in members
                                if agent_id != terminating_agent)
@@ -296,6 +362,11 @@ class Network:
                         # Calculate penalty using the recursive update formula
                         phi = (self.gamma + self.theta * max_contribution) * \
                               np.exp(-self.alpha * min_distance)
+                        if self.clip_phi:
+                            phi = min(1.0, max(0.0, phi))
+                        self.phi_count += 1
+                        if phi >= 1.0:
+                            self.phi_ge1_count += 1
 
                         current_weight = self.friendship_graph[terminating_agent][agent_id]['weight']
                         new_weight = (1 - phi) * current_weight

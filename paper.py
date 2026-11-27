@@ -199,6 +199,8 @@ class Paper:
                 if action == 0:
                     continue  # strategic agent chose NOT to raise ultimatum
 
+            agent.chicken_attempts += 1
+
             # Build ultimatum record (MUST exist before we add fields)
             ultimatum_result = {
                 "agent_id": author_id,
@@ -239,6 +241,10 @@ class Paper:
                     )
 
                 responses.append((other_id, accepts))
+                if accepts:
+                    other_agent.ultimatums_agreed += 1
+                else:
+                    other_agent.ultimatums_refused += 1
                 if not accepts:
                     all_accept = False
                     break
@@ -267,9 +273,11 @@ class Paper:
 
                 if withdraws:
                     ultimatum_result["outcome"] = "withdrawn"
+                    agent.ultimatums_withdrawn += 1
                 else:
                     ultimatum_result["outcome"] = "terminated"
                     ultimatum_result["terminating_agent"] = author_id
+                    agent.ultimatum_destructions += 1
 
             # Record ultimatum in history
             self.ultimatum_history.append(ultimatum_result)

@@ -41,9 +41,12 @@ class Agent:
                  contribute_willing_std: float,
                  exploration_rate: float,
                  max_concurrent_papers: int):
-        self.papers_destroyed = 0
-        self.chicken_attempts = 0
-        self.ultimatum_destructions = 0
+        self.papers_destroyed = 0          # papers this agent co-authored that were destroyed
+        self.chicken_attempts = 0          # ultimatums this agent raised
+        self.ultimatum_destructions = 0    # papers this agent destroyed by insisting
+        self.ultimatums_agreed = 0         # ultimatums of others this agent accepted
+        self.ultimatums_refused = 0        # ultimatums of others this agent rejected
+        self.ultimatums_withdrawn = 0      # own ultimatums withdrawn after rejection
         self.total_utility = 0
         """
         Initialize an agent with extended parameters.
@@ -127,10 +130,8 @@ class Agent:
         Returns:
             List of paper IDs
         """
-        # Initialize if not exists
-        if not hasattr(self, 'active_paper_ids'):
-            self.active_paper_ids = []
-        return self.active_paper_ids.copy()
+        # current_papers is the authoritative set (active_paper_ids was never filled)
+        return sorted(self.current_papers)
 
     def join_paper(self, paper_id: int, utility_finish: float, utility_positions: List[float]):
         """

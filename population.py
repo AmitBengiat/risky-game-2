@@ -39,7 +39,7 @@ class Population:
     Extended population class managing agents and network-based collaborations.
     """
 
-    def __init__(self, agents: List[Agent], network: Network, discount_rate: float = None):
+    def __init__(self, agents: List[Agent], network: Network, discount_rate: float = None, cfg=None):
         """
         Initialize population with agents and network.
 
@@ -53,6 +53,10 @@ class Population:
         self.n_agents = len(agents)
         self.agent_dict = {agent.get_id(): agent for agent in agents}
         self.discount_rate = discount_rate if discount_rate is not None else DEFAULT_DISCOUNT_RATE
+
+        # Revision options (sim_config.SimConfig); None = behaviour of the submitted code
+        self.cfg = cfg
+        self.current_step = 0          # global week counter, advanced by step_all_papers
 
         # Track active and finished papers
         self.active_papers: Dict[int, Paper] = {}
@@ -336,14 +340,23 @@ class Population:
         # Set view of the available agents for O(1) membership tests
         # (Agent has no __eq__/__hash__ override, so set membership == list membership).
         available_set = set(available_agents)
+        available_ids = {a.get_id() for a in available_set}
 
         # Iterative recruitment until target size reached
         while len(clique) < target_size:
+            # Optional cross-component exploration (R1#10); no RNG draw when disabled
+            if self.cfg is not None and self.cfg.eps_cross > 0 and np.random.random() < self.cfg.eps_cross:
+                next_agent_id = self._select_cross_component(focal_author, clique, available_set)
+                if next_agent_id is not None:
+                    clique.add(next_agent_id)
+                    focal_author = self.get_by_id(next_agent_id)
+                    backtrack_attempts = 0
+                    continue
             # Focal author chooses next collaborator
             if random.random() < focal_author.exploration_rate:
                 # Exploration: select from all reachable agents based on path strength
                 next_agent_id = self._select_by_exploration(
-                    focal_author, clique, available_set
+                    focal_author, clique, available_set, available_ids
                 )
             else:
                 # Exploitation: select from immediate neighbors
@@ -378,7 +391,8 @@ class Population:
     def _select_by_exploration(self,
                                selector: Agent,
                                current_clique: Set[int],
-                               available_agents: List[Agent]) -> Optional[int]:
+                               available_agents: List[Agent],
+                               available_ids: Optional[Set[int]] = None) -> Optional[int]:
         """
         Select collaborator by exploration (considering all reachable agents).
         Implements the formula from the paper: Pr(j|exploration,i) = d_G(i,j) / Σ_k d_G(i,k)
@@ -398,12 +412,11 @@ class Population:
         # Get all reachable agents with their path strengths
         reachable = self.network.get_reachable_agents(selector_id)
 
-        # Filter for available agents not already in clique
-        candidates = {}
-        for agent_id, strength in reachable.items():
-            agent = self.get_by_id(agent_id)
-            if agent and agent in available_agents and agent_id not in current_clique:
-                candidates[agent_id] = strength
+        # Filter for available agents not already in clique (same order as `reachable`)
+        if available_ids is None:
+            available_ids = {a.get_id() for a in available_agents}
+        candidates = {aid: s for aid, s in reachable.items()
+                      if aid in available_ids and aid not in current_clique}
 
         if not candidates:
             return None
@@ -426,6 +439,18 @@ class Population:
         probs = probs / probs.sum()
 
         return np.random.choice(agent_ids, p=probs)
+
+    def _select_cross_component(self, selector: Agent, current_clique: Set[int], available_agents) -> Optional[int]:
+        """Uniformly pick an available researcher OUTSIDE the selector's connected component."""
+        selector_id = selector.get_id()
+        own_component = set(self.network.get_reachable_agents_prefix(selector_id, len(self.network.friendship_graph)))
+        own_component.add(selector_id)
+        candidates = [a.get_id() for a in self.agents
+                      if a in available_agents and a.get_id() not in own_component
+                      and a.get_id() not in current_clique]
+        if not candidates:
+            return None
+        return candidates[np.random.randint(len(candidates))]
 
     def _select_by_exploitation(self,
                                 selector: Agent,
@@ -482,7 +507,10 @@ class Population:
         paper_id = self.network.create_clique(clique)
 
         # Determine paper duration (8-88 weeks, uniform distribution)
-        duration = random.randint(8, 88)
+        if self.cfg is not None:
+            duration = random.randint(self.cfg.duration_min, self.cfg.duration_max)
+        else:
+            duration = random.randint(8, 88)
 
         # Create Paper object with global parameters for utility reduction factors
         paper = Paper(paper_id, clique, duration,
@@ -507,11 +535,7 @@ class Population:
                 UTILITY_FINISH_MIN_BASE * UTILITY_FACTOR,
                 UTILITY_FINISH_MAX_BASE * UTILITY_FACTOR
             )
-            position_utilities = [
-                (POSITION_UTILITY_FACTOR - random.random() * POSITION_MAX_INITIAL_REDUCE) /
-                (i + 1 + random.random() * POSITION_MAX_REDUCE_FACTOR)
-                for i in range(len(clique))
-            ]
+            position_utilities = self._position_utilities(agent, len(clique))
 
             paper.author_utilities[agent_id] = {
                 'finish': finish_utility,
@@ -526,8 +550,28 @@ class Population:
             paper.chicken_contributions[agent_id] = 0.0
 
         # Add to active papers
+        paper.step_created = self.current_step
         self.active_papers[paper_id] = paper
         return paper_id
+
+    def _position_utilities(self, agent: Agent, n_positions: int) -> List[float]:
+        """
+        Authorship-position utilities of `agent` for a paper with n_positions authors.
+        "smooth" (default): (a - r*0.25) / (j + r'*0.2), j = 1..n, decreasing and convex.
+        "top2" (R1#11-12): two key roles carry most credit: a*(k1, k2, k3, k3, ...).
+        """
+        regime = "smooth"
+        if self.cfg is not None:
+            regime = getattr(agent, 'credit_type', None) or self.cfg.credit_regime
+        if regime == "top2":
+            k1, k2, k3 = self.cfg.key_roles
+            return [POSITION_UTILITY_FACTOR * (k1 if i == 0 else k2 if i == 1 else k3)
+                    for i in range(n_positions)]
+        return [
+            (POSITION_UTILITY_FACTOR - random.random() * POSITION_MAX_INITIAL_REDUCE) /
+            (i + 1 + random.random() * POSITION_MAX_REDUCE_FACTOR)
+            for i in range(n_positions)
+        ]
 
     def step_all_papers(self, drl_integrator=None) -> Dict:
         """
@@ -548,6 +592,11 @@ class Population:
             step_result = paper.step(self, drl_integrator=drl_integrator)
             results[paper_id] = step_result
 
+            # Withdrawn ultimatum weakens the withdrawing author's ties to the team (Sec. 2.2)
+            if (self.cfg is not None and self.cfg.apply_withdraw_penalty and step_result.get('ultimatum')
+                    and step_result['ultimatum'].get('outcome') == 'withdrawn'):
+                self.network.update_friendship_withdraw(paper_id, step_result['ultimatum']['agent_id'])
+
             if step_result.get('status') == 'completed':
                 papers_to_complete.append(paper_id)
             elif step_result.get('status') == 'terminated':
@@ -556,6 +605,7 @@ class Population:
         # Handle completed papers
         for paper_id in papers_to_complete:
             paper = self.active_papers.pop(paper_id)
+            paper.step_finished = self.current_step
             self.completed_papers.append(paper)
             self.network.update_friendship_success(paper_id)
 
@@ -568,13 +618,21 @@ class Population:
 
             # Update agent utilities
             final_results = paper.get_final_results()
+            rho = self.cfg.rho_per_step if self.cfg is not None else 0.0
             for author_id, utility_info in final_results.get('utilities', {}).items():
                 agent = self.get_by_id(author_id)
-                agent.total_utility += utility_info['utility']
+                if rho > 0:
+                    # Discounted utility (Sec. 2.3): u0*u1 / (1+rho)^t_m
+                    agent.total_utility += utility_info['utility'] / (1.0 + rho) ** self.current_step
+                else:
+                    agent.total_utility += utility_info['utility']
+                agent.total_utility_undiscounted = getattr(agent, 'total_utility_undiscounted', 0.0) + utility_info['utility']
+                agent.papers_completed = getattr(agent, 'papers_completed', 0) + 1
 
         # Handle terminated papers
         for paper_id in papers_to_terminate:
             paper = self.active_papers.pop(paper_id)
+            paper.step_finished = self.current_step
             self.terminated_papers.append(paper)
 
             # Remove from agent's active papers list
@@ -584,7 +642,7 @@ class Population:
 
                 if hasattr(agent, 'active_paper_ids') and paper_id in agent.active_paper_ids:
                     agent.active_paper_ids.remove(paper_id)
-                agent.papers_destroyed += 1
+                # (destruction count is updated once, below; it used to be incremented twice)
 
             # Update network on termination
             if paper.ultimatum_history:
@@ -604,6 +662,12 @@ class Population:
                 agent = self.get_by_id(author_id)
                 agent.papers_destroyed += 1
 
+            self.network.remove_clique(paper_id)   # team no longer active
+
+        for paper_id in papers_to_complete:
+            self.network.remove_clique(paper_id)   # team no longer active (after the success update)
+
+        self.current_step += 1
         return results
 
     def get_by_id(self, agent_id: int):
