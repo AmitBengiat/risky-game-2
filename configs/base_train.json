@@ -1,0 +1,21 @@
+{
+ "episodes": 500,
+ "seed": 0,
+ "target_fraction": 0.8,
+ "target_episode": 400,
+ "conversion_every": 10,
+ "start_all_greedy": true,
+ "epsilon_start": 1.0,
+ "epsilon_end": 0.01,
+ "epsilon_decay": 0.9825,
+ "learning_rate": 0.0001,
+ "batch_size": 32,
+ "buffer_size": 100000,
+ "train_every": 4,
+ "gamma_week": 0.99906,
+ "credit_mode": "paper",
+ "credit_window": 0,
+ "lambda_destr": 1.0,
+ "reward_scale": 0.01,
+ "checkpoint_every": 10
+}
