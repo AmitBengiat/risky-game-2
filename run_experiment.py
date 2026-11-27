@@ -67,7 +67,8 @@ def run_job(job: dict) -> dict:
     policy = make_policy(job.get("policy", "greedy"), job.get("checkpoint"))
     with torch.no_grad():
         res = run_simulation(cfg, job["fraction"], policy=policy if job["fraction"] > 0 else None,
-                             snapshot_every=job.get("snapshot_every", 0), detailed=job.get("detailed", True))
+                             snapshot_every=job.get("snapshot_every", 0), detailed=job.get("detailed", True),
+                             record_history=job.get("record_history", False))
     res["job"] = {k: v for k, v in job.items() if k != "config"}
     if hasattr(policy, "decision_counts"):
         res["decision_counts"] = {f"{h}_{a}": c for (h, a), c in policy.decision_counts.items()}

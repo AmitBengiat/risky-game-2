@@ -116,7 +116,8 @@ def gini(x) -> float:
 
 
 def run_simulation(cfg: SimConfig, strategic_fraction: float, policy=None,
-                   snapshot_every: int = 0, detailed: bool = True, on_step=None) -> Dict:
+                   snapshot_every: int = 0, detailed: bool = True, on_step=None,
+                   record_history: bool = False) -> Dict:
     """
     Run one simulation and return a JSON-serializable result.
 
@@ -124,16 +125,30 @@ def run_simulation(cfg: SimConfig, strategic_fraction: float, policy=None,
             strategic agents (a trained DRL policy or a heuristic, see policies.py); None = greedy.
     snapshot_every: record population/network time series every k steps (0 = off).
     on_step: optional callback(pop, step_results) after every step (used by training).
+    record_history: record, after every step, the same quantities as the submitted Simulator._record_state
+            (used by the original Figure 2 script): population statistics, network statistics
+            (Network.get_network_stats) and every agent's cumulative utility. Does not affect the run.
     """
     t0 = time.time()
     pop = build_population(cfg, strategic_fraction)
     init_degrees = degree_distribution(pop)
     init_net = network_snapshot(pop)
     series = []
+    history = {"population_stats": [], "network_states": [], "agent_utilities": []} if record_history else None
     for _ in range(cfg.n_steps):
         res = step_population(pop, cfg, policy)
         if on_step is not None:
             on_step(pop, res)
+        if record_history:
+            step = pop.current_step - 1          # Simulator recorded the step index before incrementing
+            n_c, n_t = len(pop.completed_papers), len(pop.terminated_papers)
+            history["population_stats"].append({
+                "step": step, "n_active_papers": len(pop.active_papers), "n_completed_papers": n_c,
+                "n_terminated_papers": n_t, "completion_rate": n_c / (n_c + n_t) if (n_c + n_t) else 0,
+                "avg_agent_utility": float(np.mean([a.total_utility for a in pop.agents]))})
+            history["network_states"].append({"step": step, **pop.network.get_network_stats()})
+            history["agent_utilities"].append({"step": step,
+                                               "utilities": [a.total_utility for a in pop.agents]})
         if snapshot_every and pop.current_step % snapshot_every == 0:
             utils = [a.total_utility for a in pop.agents]
             row = {"step": pop.current_step, "active": len(pop.active_papers),
@@ -147,6 +162,9 @@ def run_simulation(cfg: SimConfig, strategic_fraction: float, policy=None,
     out["initial_network"] = init_net
     out["final_network"] = network_snapshot(pop, with_paths=True)
     out["series"] = series
+    if record_history:
+        out["history"] = history
+        out["agent_ids"] = [a.get_id() for a in pop.agents]
     out["runtime_sec"] = time.time() - t0
     return out
 
