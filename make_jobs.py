@@ -170,7 +170,8 @@ def main(argv=None):
                                           checkpoint=final("credit_top2_s1") if f > 0 else None))
             jobs["07_variants"].append(ev("variants", "het_top2_0.5", sim(n_agents=a.n_eval, het_top2_fraction=0.5),
                                           f, "drl" if f > 0 else "greedy", s,
-                                          checkpoint=final("main_s1") if f > 0 else None))
+                                          checkpoint=final("main_s1") if f > 0 else None,
+                                          detailed=True))      # author lists for within/across-type patterns (R1#12)
 
     os.makedirs(os.path.join(R, "jobs"), exist_ok=True)
     for name, lst in jobs.items():

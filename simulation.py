@@ -200,6 +200,9 @@ def summarize(pop: Population, cfg: SimConfig, strategic_fraction: float, detail
         "papers_destroyed": a.papers_destroyed, "ultimatums_raised": a.chicken_attempts,
         "ultimatums_destroyed": a.ultimatum_destructions,
     } for a in pop.agents]
+    if cfg.het_top2_fraction > 0:              # heterogeneous credit preferences (R1#12): record each agent's type
+        for row, a in zip(agents_out, pop.agents):
+            row["credit_type"] = getattr(a, "credit_type", cfg.credit_regime)
 
     n_papers = len(all_papers)
     n_done = len(pop.completed_papers) + len(pop.terminated_papers)
