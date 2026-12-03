@@ -42,7 +42,8 @@ def main(argv=None):
     episodes = base_train.get("episodes", 500)
     R = a.root
     jobs = {k: [] for k in ("01_train", "02_no_drl", "03_checkpoints", "04_main_eval",
-                            "05_ablation_eval", "06_sensitivity", "07_variants")}
+                            "05_ablation_eval", "06_sensitivity", "07_variants",
+                            "08a_spill_train", "08b_spill_eval")}
 
     def sim(**kw):
         d = dict(base_sim); d.update(kw); return d
@@ -172,6 +173,26 @@ def main(argv=None):
                                           f, "drl" if f > 0 else "greedy", s,
                                           checkpoint=final("main_s1") if f > 0 else None,
                                           detailed=True))      # author lists for within/across-type patterns (R1#12)
+
+    # ---------------- 8. stronger / longer-range reputational spillover (RQ1) --------------------
+    # Retrain under spillover settings stronger than the sensitivity range of stage 6, then evaluate.
+    # oldphi = the phi of the submitted code (raw contributions, unclipped, theta=0.3, alpha=2).
+    spill = {"theta5": dict(theta=5.0), "theta2": dict(theta=2.0), "alpha0.25": dict(alpha=0.25),
+             "oldphi": dict(phi_contrib="raw", clip_phi=False, theta=0.3, alpha=2.0)}
+    spill_runs = {"spill_theta5_s1": ("theta5", 1), "spill_theta5_s2": ("theta5", 2),
+                  "spill_theta2_s1": ("theta2", 1), "spill_alpha0.25_s1": ("alpha0.25", 1),
+                  "spill_oldphi_s1": ("oldphi", 1)}
+    for run, (name, s) in spill_runs.items():
+        jobs["08a_spill_train"].append({"train": True, "sim": sim(n_agents=a.n_small, **spill[name]),
+                                        "train_cfg": tr(seed=s), "out_dir": os.path.join(R, "train", run)})
+    for s in EVAL_SEEDS:
+        for name, kw in spill.items():          # greedy-only baseline under the same spillover
+            jobs["08b_spill_eval"].append(ev("spillover", f"{name}_greedy", sim(n_agents=a.n_eval, **kw), 0.0,
+                                             "greedy", s, detailed=True))
+        for run, (name, _) in spill_runs.items():
+            for f in (0.1, 0.5, 1.0):
+                jobs["08b_spill_eval"].append(ev("spillover", run, sim(n_agents=a.n_eval, **spill[name]), f, "drl", s,
+                                                 checkpoint=final(run), detailed=True))
 
     os.makedirs(os.path.join(R, "jobs"), exist_ok=True)
     for name, lst in jobs.items():
