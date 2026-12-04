@@ -164,7 +164,7 @@ def table_core(S, out, numbers):
             mu("utility_mean_strategic", 0) if f > 0 else "---",
             mu("utility_mean_greedy", 0) if f < 1 else "---",
             f_ci(*prem[:2], 1) if 0 < f < 1 else "---",
-            f_num(mci(M(R, "gini_all"))[0])]) + " \\\\")
+            mu("gini_all")]) + " \\\\")
     text = ("\\begin{table}[!ht]\n\\centering\n"
             "\\caption{System-level indicators of ultimatum behavior, paper throughput, utility, and inequality across "
             "population compositions. Values are means over 30 runs (10 runs at 0\\%) with 95\\% confidence "
@@ -552,6 +552,43 @@ def table_network(S, out, numbers):
                           "degree_mean_var": mci([np.mean(r.get("initial_degrees_mean", [np.nan])) for r in R])[:2]}
 
 
+def extra_numbers(S, out, numbers, results_root="runs/results", train_root="runs/train"):
+    """Numbers quoted in the text that are not part of a table."""
+    import gzip
+    ex = {}
+    # acceptance of strategic responders at 50% for each training run
+    ex["resp_acc_strategic_50_by_run"] = {g: mci([resp_acc(r, "strategic") for r in S.runs(g, "drl_f050")])[:2]
+                                          for g in ("main", "train_seed_2", "train_seed_3")}
+    # ultimatums raised and papers terminated by strategic agents under theta = 5 and the credit variants
+    for g, runs in (("spillover", ("spill_theta5_s1", "spill_theta5_s2")), ("variants", ("top2", "het_top2_0.5"))):
+        for run in runs:
+            for f in (50, 100):
+                R = S.runs(g, f"{run}_f{f:03d}")
+                ex[f"{run}_f{f}"] = {"raised": mci([r["metrics"]["raised_strategic"] for r in R])[:2],
+                                     "terminated_by_strategic":
+                                         mci([r["types"]["strategic"]["outcomes"].get("terminated", 0) for r in R])[:2]}
+    # training curves (first vs last 15 episodes) of the three main training runs
+    tc = {}
+    for run in ("main_s1", "main_s2", "main_s3"):
+        path = os.path.join(train_root, run, "metrics.jsonl")
+        if os.path.exists(path):
+            L = [json.loads(x) for x in open(path, encoding="utf-8")]
+            tc[run] = {k: (float(np.mean([x[k] for x in L[:15]])), float(np.mean([x[k] for x in L[-15:]])))
+                       for k in ("mean_utility", "completed", "terminated", "completion_rate")}
+    ex["training_curves_first_last15"] = tc
+    # initial degree distribution over the 10 greedy evaluation seeds (n = 10,000)
+    means, varis = [], []
+    for path in sorted(glob.glob(os.path.join(results_root, "main", "greedy_f000_s*.json*"))):
+        op = gzip.open if path.endswith(".gz") else open
+        with op(path, "rt", encoding="utf-8") as fh:
+            d = np.asarray(json.load(fh)["initial_degrees"], float)
+        means.append(float(d.mean())); varis.append(float(d.var()))
+    if means:
+        ex["initial_degree"] = {"mean": float(np.mean(means)), "mean_range": (min(means), max(means)),
+                                "var": float(np.mean(varis)), "var_range": (min(varis), max(varis))}
+    numbers["extra"] = ex
+
+
 # ----------------------------------------------------------------------------- figures
 def style():
     import matplotlib
@@ -869,7 +906,7 @@ def main(argv=None):
     numbers = {}
     os.makedirs(os.path.join(a.out, "figures"), exist_ok=True)
     for fn in (table_core, table_mixed, table_ultimatum_dynamics, table_benchmarks_ablations, table_variants,
-               credit_analysis, table_sensitivity, table_spillover, table_network):
+               credit_analysis, table_sensitivity, table_spillover, table_network, extra_numbers):
         fn(S, a.out, numbers); print("done", fn.__name__, flush=True)
     fits = {} if a.skip_lotka else lotka(S, a.out, numbers)
     print("done lotka", flush=True)
