@@ -1,0 +1,97 @@
+
+
+Let us consider a dynamic co-authorship game with a fixed set of researchers $\mathcal{P} = \{p_1, p_2, \ldots, p_n\}$ where $n := |\mathcal{P}|$ is the number of researchers. The game evolves over multiple temporally-discrete rounds $(T < \infty)$, where each round represents a step in time.
+
+\subsection{Dual Network Structure}
+
+The model maintains two distinct but interrelated networks:
+
+\subsubsection{Friendship Network}
+A persistent weighted undirected graph $G_{\text{friendship}}^{(t)} = (\mathcal{P}, E_{\text{friendship}}^{(t)}, W^{(t)})$ where:
+\begin{itemize}
+    \item $\mathcal{P}$ is the set of vertices representing researchers
+    \item $E_{\text{friendship}}^{(t)} \subseteq \{\{p_i, p_j\} : p_i, p_j \in \mathcal{P}, i \neq j\}$ is the set of friendship edges
+    \item $W^{(t)}: E_{\text{friendship}}^{(t)} \rightarrow (0,1]$ assigns weights representing friendship strength
+\end{itemize}
+
+\subsubsection{Collaboration Network}
+A dynamic graph $G_{\text{collab}}^{(t)} = (\mathcal{P}, \mathcal{C}^{(t)})$ where:
+\begin{itemize}
+    \item $\mathcal{P}$ is the same set of researchers
+    \item $\mathcal{C}^{(t)} = \{\mathcal{K}_1^{(t)}, \mathcal{K}_2^{(t)}, \ldots, \mathcal{K}_{M_t}^{(t)}\}$ is the set of active cliques (papers in progress)
+    \item Each clique $\mathcal{K}_m^{(t)} \subseteq \mathcal{P}$ represents researchers currently collaborating on paper $m$
+    
+\end{itemize}
+
+\subsection{Network Initialization}
+
+At $t = 0$, the friendship network is generated as follows:
+\begin{enumerate}
+    \item For each researcher $p_i \in \mathcal{P}$, the degree $\text{deg}(p_i) \sim \text{Pois}(\lambda)$ where $\lambda$ is the expected number of friendships per researcher
+    \item For each researcher $p_i$, randomly select $\min(\text{deg}(p_i), n-1)$ distinct researchers from $\mathcal{P} \setminus \{p_i\}$ to form edges
+    \item Resolve duplicates: if both $p_i$ selected $p_j$ and $p_j$ selected $p_i$, create only one edge $\{p_i, p_j\}$
+    \item For each edge $e_{ij} \in E_{\text{friendship}}^{(0)}$, the weight $w_{ij}^{(0)} \sim \mathcal{N}(\mu_w, \sigma_w^2)$ truncated to $(0,1]$
+\end{enumerate}
+
+The collaboration network $G_{\text{collab}}^{(0)}$ begins with initial cliques formed from the friendship network.
+\\
+\\
+\subsubsection{Clique Formation Mechanism}
+
+To generate the initial collaboration cliques, we introduce a stochastic exploration--exploitation 
+procedure that reflects how researchers naturally diversify or reinforce their collaborative circles. 
+Each researcher $p_i$ is associated with an exploration parameter $e_i \in [0,1]$ that determines the 
+likelihood of seeking new, distant collaborators versus relying on familiar local ties.
+
+We define $d_G(p_i,p_j)$ as the strength of the connection between researchers $p_i$ and $p_j$ along a 
+shortest path in the friendship network. Formally, let $\mathcal{P}_{i \to j}^{\mathrm{sp}}$ be any 
+shortest path (in number of hops) between $p_i$ and $p_j$ in $G_{\text{friendship}}^{(t)}$; then
+\[
+    d_G(p_i,p_j) \;=\; \prod_{\{u,v\} \in \mathcal{P}_{i \to j}^{\mathrm{sp}}} w_{uv}^{(t)}.
+\]
+Thus, $d_G(p_i,p_j) \in (0,1]$ captures the multiplicative friendship strength along the path.
+
+\paragraph{Clique size.}
+At the beginning of the clique formation procedure, the target clique size is randomly sampled.
+Let $K$ denote the maximal allowable clique size. We first draw a Poisson random variable
+\[
+    X \sim \mathrm{Pois}(\lambda_K),
+\]
+and then project it to the admissible range via
+\[
+    |\mathcal{K}_m^{(0)}| = \min\{\max(X,2),\,K\}.
+\]
+Thus, the clique size is stochastically determined, begins at a minimum of two authors, 
+and increases according to the Poisson sampling while never exceeding $K$.
+
+\paragraph{Exploration step.}
+With probability $e_i$, researcher $p_i$ selects a collaborator $p_j$ from all reachable researchers in 
+the network according to
+\[
+    \Pr(p_j \mid \text{exploration}, p_i) \;=\; 
+    \frac{d_G(p_i,p_j)}{\displaystyle \sum_{k \neq i} d_G(p_i,p_k)},
+\]
+i.e., the probability is proportional to the product of friendship weights along the shortest path 
+between $p_i$ and $p_j$, normalized over all candidates.
+
+\paragraph{Exploitation step.}
+With probability $1 - e_i$, researcher $p_i$ selects the next clique member from the set of immediate 
+neighbors
+\[
+    \{\, p_k : \{p_i,p_k\} \in E_{\text{friendship}}^{(t)} \,\}
+\]
+either uniformly at random or proportionally to $w_{ik}^{(t)}$, thereby reinforcing strong local ties.
+
+\paragraph{Backtracking.}
+If at any stage a selected researcher has no feasible candidates (e.g., due to exhausted capacity), 
+the algorithm backtracks to the previous clique member and re-samples a new collaborator.
+
+\paragraph{Capacity constraint.}
+If the sampled clique size exceeds the number of researchers with available capacity, the clique is 
+truncated and formed only from the available subset.
+
+This procedure ensures that clique formation is driven by both network structure and individual 
+exploration tendencies, producing realistic collaboration groups.
+
+
+

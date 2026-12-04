@@ -1,0 +1,105 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+title Multi-head DQN Neural Network Structure
+
+' ======================
+' Input decomposition
+' ======================
+rectangle "State s_t^i" as S {
+  rectangle "x_paper ∈ ℝ^{d_p}" as Xp
+  rectangle "x_agent ∈ ℝ^{d_a}" as Xa
+  rectangle "x_network ∈ ℝ^{d_n}" as Xn
+}
+
+' ======================
+' Paper encoder
+' ======================
+rectangle "Paper encoder φ_paper" as PENC {
+  rectangle "FC1_paper\n(d_p → 64)\nReLU" as P_FC1
+  rectangle "FC2_paper\n(64 → 32)\nReLU" as P_FC2
+  rectangle "h_paper ∈ ℝ^{32}" as H_P
+}
+
+Xp --> P_FC1
+P_FC1 --> P_FC2
+P_FC2 --> H_P
+
+' ======================
+' Agent encoder
+' ======================
+rectangle "Agent encoder φ_agent" as AENC {
+  rectangle "FC1_agent\n(d_a → 64)\nReLU" as A_FC1
+  rectangle "FC2_agent\n(64 → 32)\nReLU" as A_FC2
+  rectangle "h_agent ∈ ℝ^{32}" as H_A
+}
+
+Xa --> A_FC1
+A_FC1 --> A_FC2
+A_FC2 --> H_A
+
+' ======================
+' Network encoder
+' ======================
+rectangle "Network encoder φ_network" as NENC {
+  rectangle "FC1_network\n(d_n → 64)\nReLU" as N_FC1
+  rectangle "FC2_network\n(64 → 32)\nReLU" as N_FC2
+  rectangle "h_network ∈ ℝ^{32}" as H_N
+}
+
+Xn --> N_FC1
+N_FC1 --> N_FC2
+N_FC2 --> H_N
+
+' ======================
+' Fusion trunk
+' ======================
+rectangle "Fusion trunk f_trunk" as TRUNK {
+  rectangle "Concat\n[h_paper; h_agent; h_network]\n→ ℝ^{96}" as CONCAT
+  rectangle "FC1_trunk\n(96 → 128)\nReLU" as T_FC1
+  rectangle "FC2_trunk\n(128 → 64)\nReLU" as T_FC2
+  rectangle "z ∈ ℝ^{64}" as Z
+}
+
+H_P --> CONCAT
+H_A --> CONCAT
+H_N --> CONCAT
+CONCAT --> T_FC1
+T_FC1 --> T_FC2
+T_FC2 --> Z
+
+' ======================
+' Heads
+' ======================
+rectangle "Raise head (RAISE decision)" as RHEAD {
+  rectangle "FC_raise\n(64 → 2)\noutputs Q^{raise}(s, a)" as R_FC
+}
+
+rectangle "Agree head (AGREE/REFUSE decision)" as AHEAD {
+  rectangle "FC_agree\n(64 → 2)\noutputs Q^{agree}(s, a)" as AG_FC
+}
+
+rectangle "Pull head (PULL/INSIST decision)" as PHEAD {
+  rectangle "FC_pull\n(64 → 2)\noutputs Q^{pull}(s, a)" as PL_FC
+}
+
+Z --> R_FC
+Z --> AG_FC
+Z --> PL_FC
+
+' ======================
+' Decision type & action selection
+' ======================
+rectangle "DecisionType d_t^i ∈ {RAISE, AGREE, PULL}" as DEC
+rectangle "Selected head\n(Q^{d_t^i}(s, 0), Q^{d_t^i}(s, 1))" as SELHEAD
+rectangle "Action a_t^i ∈ {0,1}\n(ε-greedy on Q^{d_t^i})" as ACT
+
+DEC --> SELHEAD
+R_FC --> SELHEAD
+AG_FC --> SELHEAD
+PL_FC --> SELHEAD
+SELHEAD --> ACT
+
+@enduml
