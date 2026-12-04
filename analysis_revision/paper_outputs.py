@@ -190,11 +190,11 @@ def table_ultimatum_dynamics(S, out, numbers):
     rows = []
     for f in FR[1:]:
         R = S.main(f)
-        c = lambda fn: f_num(mci([fn(r) for r in R])[0], 2)
-        cells = [f"{int(f * 100)}", c(p_raise)]
+        c = lambda fn, d=2: f_num(mci([fn(r) for r in R])[0], d)
+        cells = [f"{int(f * 100)}", c(p_raise, 4)]
         for t in ("strategic", "greedy"):
             cells += [c(lambda r, t=t: (r["types"][t]["init_rate_mean"] if r["types"][t]["init_rate_mean"] is not None
-                                        else float("nan")))]
+                                        else float("nan")), 3)]
         for t in ("strategic", "greedy"):
             cells += [c(lambda r, t=t, o=o: outcome_share(r, t, o)) for o in ("accepted", "withdrawn", "terminated")]
         cells += [c(lambda r: resp_acc(r, "strategic")), c(lambda r: resp_acc(r, "greedy"))]
@@ -280,7 +280,8 @@ def policy_rows(label, runs_by_f, fracs=(0.1, 0.5, 1.0)):
             label if f == fracs[0] else "", f"{int(f * 100)}\\%",
             f_ci(*mci(M(R, "completion_rate"))[:2]),
             f_num(mci([r["metrics"]["raised_strategic"] for r in R])[0], 0),
-            f_num(mci([resp_acc(r, "strategic") for r in R])[0], 2),
+            (f_num(mci([resp_acc(r, "strategic") for r in R])[0], 2)
+             if mci([r["metrics"]["raised_strategic"] for r in R])[0] >= 1 or f < 1 else "--"),
             f_ci(*mci(M(R, "utility_mean_strategic"))[:2], 0),
             f_ci(*prem[:2], 1) if f < 1 else "---"]) + " \\\\")
     return rows
