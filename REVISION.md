@@ -39,3 +39,31 @@ python analysis_revision/lotka_mle.py    --root runs --out paper/revision/tables
 Training and evaluation seeds never overlap: training episodes use `seed*100000+episode`, and evaluations use 1001–1010.
 
 A dress rehearsal of the full pipeline (all 1,075 jobs at n=300, T=150, 100 episodes) ran with no errors on 27.11.2026.
+
+## Figures and tables of the revised manuscript
+
+All figures and tables are produced from the raw results in two steps; nothing is rescaled or transformed.
+
+```
+python analysis_revision/run_summaries.py --root runs --out runs/out/summaries --workers 12
+python analysis_revision/paper_outputs.py --summaries runs/out/summaries --out runs/out/paper
+python analysis_revision/fig7_training_progress.py --run runs/train/main_s1 --out runs/out/fig7/main_s1
+```
+
+| Manuscript | File | Produced by |
+|---|---|---|
+| Fig. 2 (a-c) | `fig2a_paper_dynamics.png`, `fig2b_utility.png`, `fig2c_network.png` | `paper_outputs.py: fig2` |
+| Fig. 3 | `fig3_utility_distributions.png` | `paper_outputs.py: fig3` |
+| Fig. 4 (a-d) | `fig4a_*.png` ... `fig4d_*.png` | `paper_outputs.py: fig4` |
+| Fig. 5 (a-b) | `fig5a_timing_kde.png`, `fig5b_outcome_by_timing.png` | `paper_outputs.py: fig5` |
+| Fig. 6 | `fig6_lotka_ccdf.png` | `paper_outputs.py: fig6` (fits: `lotka`) |
+| Checkpoints figure | `fig7b_checkpoints.png` | `paper_outputs.py: fig7b` |
+| Sensitivity figure | `fig_sensitivity.png` | `paper_outputs.py: fig_sensitivity` |
+| Training progress (Appendix) | `fig_utility.png`, `fig_completions.png`, `fig_destructions.png`, `fig_completion_rate.png` | `fig7_training_progress.py` |
+| Spillover figure (Appendix) | `fig_spillover_premium.png` | `paper_outputs.py: fig_spillover` |
+| Degree distribution (Appendix) | `fig_initial_degrees.png` | `make_figures.py` |
+| Table 2 and Appendix tables | `tables/*.tex` | `paper_outputs.py: table_*`, `lotka`, `credit_analysis` |
+| Numbers quoted in the text | `numbers.json` | `paper_outputs.py` |
+
+Main evaluation = pooled over the three training runs (`results/main`, `results/train_seed_2`,
+`results/train_seed_3`) x 10 evaluation seeds = 30 runs per composition (10 greedy runs at 0%).
