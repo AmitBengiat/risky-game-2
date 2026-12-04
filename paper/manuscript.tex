@@ -242,12 +242,12 @@ To that end, we formulate the ultimatum decision of each agent as a Deep Reinfor
 \label{sec:experiments}
 
 \subsection{Setup}
-We implemented the proposed model using an agent-based simulation approach \cite{wilensky2015introduction}, implemented in the Python programming language \cite{van2007python}. In order to allow comparison with the original model \cite{lazebnik2023academic}, we use similar distributions for project-level utilities and contributions. For each paper $m$ and author $p_i \in \mathcal{K}_m^{(t)}$, we draw $u_{i,m}^0$ from a bounded interval (e.g., $u_{i,m}^0 \sim \mathcal{U}[u_{\min},u_{\max}]$), and we instantiate $u_{i,m}^1(j)$ using a decreasing, concave function of the form
+We implemented the proposed model using an agent-based simulation approach \cite{wilensky2015introduction}, implemented in the Python programming language \cite{van2007python}. In order to allow comparison with the original model \cite{lazebnik2023academic}, we use similar distributions for project-level utilities and contributions. For each paper $m$ and author $p_i \in \mathcal{K}_m^{(t)}$, we draw $u_{i,m}^0$ from a bounded interval\review{,} $u_{i,m}^0 \sim \mathcal{U}[u_{\min},u_{\max}]$, and we instantiate $u_{i,m}^1(j)$ using a decreasing, \review{convex} function of the form
 \[
     u_{i,m}^1(j) =
-    \frac{1 - \eta_{i,m}}{j + \xi_{i,m}},
+    \frac{\reviewm{a} - \eta_{i,m}}{j + \xi_{i,m}},
 \]
-where $\eta_{i,m}$ and $\xi_{i,m}$ are small random perturbations that introduce heterogeneity across authors and projects while preserving the qualitative shape assumed in Section~\ref{sec:model}. Project durations $T_m$ are drawn from a discrete uniform distribution on $[t_1,t_2]$, and the global discount factor $\rho$ is fixed. The parameters $\delta_{\text{success}}$, $\delta_{\text{withdraw}}$, $\gamma$, $\theta$, $\alpha$, and $\varepsilon$ control the strength and reach of reputational feedback and are systematically varied. Table \ref{tab:parameters} provides a summary of the model's parameters with their description and default values.
+where \review{$a > 0$ is a scale parameter, and} $\eta_{i,m}$ and $\xi_{i,m}$ are small random perturbations\review{, drawn independently for every author and paper,} that introduce heterogeneity across authors and projects while preserving the qualitative shape assumed in Section~\ref{sec:model}. Project durations $T_m$ are drawn from a discrete uniform distribution on $[t_1,t_2]$, and the global discount \review{rate} $\rho$ is fixed. The parameters $\delta_{\text{success}}$, $\delta_{\text{withdraw}}$, $\gamma$, $\theta$, $\alpha$, and $\reviewm{\varepsilon_w}$ control the strength and reach of reputational feedback\review{; the sensitivity of the results to $\gamma$, $\theta$, and $\alpha$ is studied in Section~\ref{sec:robustness_design}}. Table \ref{tab:parameters} provides a summary of the model's parameters with their description and default values.
 
 \begin{table}[ht!]
 \centering
@@ -257,28 +257,33 @@ where $\eta_{i,m}$ and $\xi_{i,m}$ are small random perturbations that introduce
 \hline \hline
 \textbf{Category} & \textbf{Parameter} & \textbf{Symbol} & \textbf{Default Value} \\
 \hline \hline
-\multirow{3}{*}{Population} 
-    & Number of agents & $n$ &  10,000 \\
+\multirow{4}{*}{Population}
+    & Number of agents & $n$ &  10,000 \review{(1,000 in training)} \\
     & Simulation steps & $T$ & 1,565 \\
     & Papers per round & - &  0-99,999 \\
+    & \review{Research capacity} & \review{$c_i$} & \review{$\min(10, 1+\mathrm{Pois}(5))$} \\
 \hline
-\multirow{4}{*}{Network} 
+\multirow{7}{*}{Network}
     & Friendship degree parameter & $\lambda_{\text{friendship}}$ & 3.0 \\
+    & \review{Initial weight mean} & \review{$\mu_w$} & \review{0.5} \\
+    & \review{Initial weight std} & \review{$\sigma_w$} & \review{0.2} \\
+    & \review{Edge-removal threshold} & \review{$\varepsilon_w$} & \review{0.01} \\
     & Exploration mean & $\bar{e}$ & 0.05 \\
     & Exploration std & $\sigma_e$ & 0.02 \\
     & Rate per agent & - & 0.001 \\
 \hline
-\multirow{3}{*}{Collaboration} 
-    & Clique size parameter & $\lambda_K$ & 3.0 \\
-    & Max clique size & $K$ &  8  \\
+\multirow{3}{*}{Collaboration}
+    & \review{Team} size parameter & $\lambda_K$ & 3.0 \\
+    & Max \review{team} size & $K$ &  8  \\
     & Paper duration & $[t_1, t_2]$ & [8, 88] weeks \\
 \hline
-\multirow{5}{*}{Paper Utilities} 
-    & Base utility range & $[u_{\min}, u_{\max}]$ & [10, 100] \\
-    & Position utility parameter & $\eta$ & 0.5-0.8 \\
-    & Position utility parameter & $\xi$ & 0.1 \\
+\multirow{6}{*}{Paper Utilities}
+    & Base utility range & $[u_{\min}, u_{\max}]$ & \review{[50, 500]} \\
+    & \review{Position utility scale} & \review{$a$} & \review{4} \\
+    & Position utility parameter & $\eta$ & \review{$\mathcal{U}[0, 0.25]$} \\
+    & Position utility parameter & $\xi$ & \review{$\mathcal{U}[0, 0.2]$} \\
     & Utility normalization & - & $u_0$/100 (in DRL) \\
-    & Economic discount & $\rho$ & 0.05 \\
+    & Economic discount \review{rate (per week)} & $\rho$ & \review{0.001} \\
 \hline
 \multirow{5}{*}{Reputation} 
     & Success reinforcement & $\delta_{\text{success}}$ & 0.1 \\
@@ -287,15 +292,18 @@ where $\eta_{i,m}$ and $\xi_{i,m}$ are small random perturbations that introduce
     & Contribution-scaled penalty & $\theta$ & 0.5 \\
     & Distance decay rate & $\alpha$ & 1.0 \\
 \hline
-\multirow{8}{*}{DRL Training} 
+\multirow{11}{*}{DRL Training}
     & Number of strategic agents & $n_{\text{strategic}}$ & $n_{\text{strategic}}$ \\
     & Learning rate & - & $10^{-4}$ \\
-    & DRL discount factor & $\gamma_{\text{RL}}$ & 0.99 \\
+    & DRL discount factor \review{(per week)} & $\gamma_{\text{RL}}$ & \review{$(1+\rho)^{-1} \approx 0.999$} \\
     & Initial epsilon & $\varepsilon_0$ & 1.0 \\
     & Final epsilon & $\varepsilon_f$ & 0.01 \\
     & Epsilon decay & - & 0.9825 \\
-    & Replay buffer size & - & 10,000-100,000 \\
+    & Replay buffer size & - & \review{100,000} \\
     & Batch size & - & 32 \\
+    & \review{Network update frequency} & \review{-} & \review{every 4 decisions} \\
+    & \review{Destruction penalty} & \review{$\lambda_{\text{destr}}$} & \review{1.0} \\
+    & \review{Withdrawal penalty in the reward} & \review{-} & \review{$\delta_{\text{withdraw}} \cdot u^0 u^1$} \\
 \hline
 \multirow{4}{*}{Neural Network} 
     & Paper features dim & - & 14 \\
@@ -306,28 +314,45 @@ where $\eta_{i,m}$ and $\xi_{i,m}$ are small random perturbations that introduce
 \multirow{3}{*}{Training Schedule} 
     & Number of episodes & - & 500 \\
     & Conversion rate & $k$ & Dynamic* \\
-    & Target update frequency & - & 100-1,000 \\
+    & Target update frequency & - & \review{1,000 weeks} \\
+    & \review{Independent training runs} & \review{-} & \review{3} \\
 \hline \hline
 \end{tabular}
 \vspace{2mm}
 \begin{flushleft}
-Conversion rate computed dynamically: $k = \lceil(n - n_{\text{strategic}}) / (0.8 \times \text{episodes} / 10)\rceil$
+Conversion rate computed dynamically: $k = \lceil \reviewm{0.8\, n / (400 / 10)} \rceil$\review{, i.e., $k$ greedy agents are converted every 10 episodes until 80\% of the population is strategic at episode 400}
 \end{flushleft}
 \end{table}
 
 \subsection{Analysis design}
 \label{sec:analysis_design}
-We designed a series of analyses that are all derived from a single core experiment, namely, a mixed-population simulation in which the proportion of strategic (DRL-trained) agents is systematically varied from 0\% to 100\% in increments of 10 percentage points, while the remaining agents follow the greedy baseline policy introduced in \cite{lazebnik2023academic}. For each of the eleven resulting configurations, a full simulation of $T = 1565$ steps (corresponding to approximately 30~years of weekly decisions) is executed with $n = 10000$ agents. The analyses described below are organized so as to progressively zoom in from system-level outcomes to individual behavioral mechanisms, together providing a multi-level account of how the presence of forward-looking agents reshapes the dynamics of academic collaboration.
+We designed a series of analyses that are all derived from a single core experiment, namely, a mixed-population simulation in which the proportion of strategic (DRL-trained) agents is systematically varied from 0\% to 100\% in increments of 10 percentage points, while the remaining agents follow the greedy baseline policy introduced in \cite{lazebnik2023academic}. For each of the eleven resulting configurations, a full simulation of $T = 1565$ steps (corresponding to approximately 30~years of weekly decisions) is executed with $n = 10000$ agents. \review{Each configuration is repeated with 10 independent evaluation seeds for each of the three independently trained policies, i.e., 30 runs per configuration (10 runs for the pure-greedy configuration). The seeds control network initialization, team formation, contributions, and decisions, and are disjoint from the training seeds. We report means with 95\% confidence intervals across runs, and effect sizes as the difference between the fully strategic and the pure-greedy populations, with their 95\% confidence intervals. The core outcomes as a function of the share of strategic agents (Table~\ref{tab:core_outcomes}) form the primary, pre-specified analysis; the analyses by agent type, timing, and productivity distribution are exploratory, as are the robustness analyses of Section~\ref{sec:robustness_design}.} The analyses described below are organized so as to progressively zoom in from system-level outcomes to individual behavioral mechanisms, together providing a multi-level account of how the presence of forward-looking agents reshapes the dynamics of academic collaboration.
 
-At the broadest level, we track a comprehensive set of core outcome indicators for each population composition. Concretely, we record the mean number of ultimatums raised per paper and their breakdown into accepted, withdrawn, and terminated outcomes; the paper completion and destruction rates; the average number of completed papers per agent; and the mean cumulative utility $\mu_U$ together with its standard deviation $\sigma_U$, computed separately for strategic agents, greedy agents, and the combined population. From these quantities, we derive the absolute and relative utility advantage of strategic agents over greedy agents, as well as the Gini coefficient of cumulative utilities within each subpopulation and overall. In order to go beyond summary statistics and capture the full shape of the utility distributions, we additionally construct a three-dimensional visualization (Fig.~\ref{fig:utility_distribution_mixed}) in which each population composition is represented by a pair of smoothed probability density curves (one for strategic agents and one for greedy agents), layered along a third axis that encodes the strategic-agent percentage. This representation makes it possible to observe not only shifts in the central tendency but also changes in the spread, skewness, and degree of overlap between the two distributions as the fraction of strategic agents grows. Taken together, these aggregate indicators and their visualization directly address \textbf{RQ2}, as they quantify who benefits from the coexistence of forward-looking and myopic agents and at whose expense, while also providing the system-level indicators required for assessing \textbf{RQ1}.
+At the broadest level, we track a comprehensive set of core outcome indicators for each population composition. Concretely, we record the mean number of ultimatums raised per paper and their breakdown into accepted, withdrawn, and terminated outcomes; the paper completion and destruction rates; the average number of completed papers per agent; and the mean cumulative utility $\mu_U$ together with its standard deviation $\sigma_U$, computed separately for strategic agents, greedy agents, and the combined population. \review{Ultimatums and their outcomes per paper are divided by the number of initiated papers; the completion and destruction rates are divided by the number of papers that ended, i.e., completed plus terminated papers; and papers per agent is the number of completed papers divided by $n$.} From these quantities, we derive the absolute and relative utility advantage of strategic agents over greedy agents, as well as the Gini coefficient of cumulative utilities within each subpopulation and overall\review{, and the 10th, 50th, and 90th percentiles of cumulative utility}. In order to go beyond summary statistics and capture the full shape of the utility distributions, we additionally \review{plot, for each} population composition, a pair of smoothed probability density curves (one for strategic agents and one for greedy agents)\review{ in a grid of two-dimensional panels (Fig.~\ref{fig:utility_distribution_mixed})}. This representation makes it possible to observe not only shifts in the central tendency but also changes in the spread, skewness, and degree of overlap between the two distributions as the fraction of strategic agents grows. Taken together, these aggregate indicators and their visualization directly address \textbf{RQ2}, as they quantify who benefits from the coexistence of forward-looking and myopic agents and at whose expense, while also providing the system-level indicators required for assessing \textbf{RQ1}.
 
 Having established this macro-level picture, we proceed to disaggregate ultimatum behavior according to the type of the initiating and responding agents, with the aim of uncovering the behavioral mechanisms that underlie the aggregate outcomes. For each population composition, we compute the per-agent initiation rate (defined as the number of ultimatums raised divided by the number of papers in which the agent participated) separately for strategic and greedy agents; the conditional outcome distribution (acceptance, withdrawal, termination) given the type of the initiator; the acceptance rate when a strategic versus a greedy agent acts as a responder to another author's ultimatum; and two escalation-control metrics that capture the \say{exit} behavior following a failed demand. The first of these is the \emph{restraint rate}, defined as the fraction of failed ultimatums (i.e., those not accepted) that ended in voluntary withdrawal rather than paper destruction. The second is the \emph{destruction rate}, defined as the fraction of all ultimatums raised by a given agent type that resulted in the termination of the project. These fine-grained metrics reveal how the DRL-trained policy modulates both the decision to raise an ultimatum and, crucially, the decision to insist or back down after rejection, thereby illuminating the specific behavioral channel through which strategic agents secure higher long-run utility. This analysis is pertinent to both \textbf{RQ1}, as it shows when reputational spillovers discourage locally optimal ultimatums, and \textbf{RQ2}, as it reveals the asymmetric costs borne by greedy agents when confronted with forward-looking opponents.
 
 We next shift attention from the question of \emph{who} raises ultimatums to the question of \emph{when} they are raised within a paper's lifecycle. For each ultimatum event recorded across all mixed-population configurations, we store the internal week $\tau$ at which the demand was issued together with the paper's total scheduled duration $T_m$. From these data, we construct smoothed density estimates of ultimatum timing for strategic and greedy initiators separately, and compute outcome probabilities (acceptance, withdrawal, termination) as a function of binned week intervals. This temporal analysis allows us to determine whether strategic agents learn to time their demands differently from greedy agents and whether ultimatums raised early in the life of a project differ systematically from those raised late in terms of their likelihood of success. The results bear directly on \textbf{RQ1}, as they reveal how the temporal structure and the sunk-cost profile of a collaborative project interact with the incentive to renegotiate credit.
 
-In a complementary manner, we examine whether the introduction of strategic agents alters the inequality structure of academic output at the population level. Following the classical framework of Lotka \cite{lotka1926frequency}, we compute the complementary cumulative distribution function (CCDF) of the number of completed papers per agent under each population composition, with separate curves for the strategic and greedy subpopulations. We fit both power-law and log-normal models to the tail of each distribution and report the estimated exponents, goodness-of-fit statistics ($R^2$), and the share of total production attributable to the top 10\% most productive authors. This analysis connects the proposed simulation to the well-documented skewness of scientific productivity \cite{newman2004coauthorship} and allows us to assess whether strategic behavior exacerbates or mitigates the concentration of output, which is a question with direct implications for \textbf{RQ2}.
+In a complementary manner, we examine whether the introduction of strategic agents alters the inequality structure of academic output at the population level. Following the classical framework of Lotka \cite{lotka1926frequency}, we compute the complementary cumulative distribution function (CCDF) of the number of completed papers per agent under each population composition, with separate curves for the strategic and greedy subpopulations. \review{Here, each paper is counted once for every one of its authors. We fit a discrete power law to the tail of each distribution by maximum likelihood, with the lower cutoff $x_{\min}$ selected by the Kolmogorov--Smirnov statistic, and compare it with log-normal and exponential alternatives using likelihood-ratio tests \cite{clauset2009power}. We report} the estimated exponents, \review{the test statistics,} and the share of total production attributable to the top 10\% most productive authors. This analysis connects the proposed simulation to the well-documented skewness of scientific productivity \cite{newman2004coauthorship} and allows us to assess whether strategic behavior exacerbates or mitigates the concentration of output, which is a question with direct implications for \textbf{RQ2}.
 
-Finally, in order to establish the structural baseline against which the effects of the DRL policy should be measured, we provide a longitudinal characterization of the simulation under the pure greedy regime (0\% strategic agents). At each time step, we record the number of active, completed, and terminated papers; the mean agent utility and its standard deviation; and a set of network-level diagnostics that include the global clustering coefficient $C(t)$, the average shortest path length $L(t)$ in the giant component, the network density, and the number of connected components. We compare the observed clustering and path-length trajectories against Erd\H{o}s--R\'{e}nyi random-graph baselines ($C_{\mathrm{ER}} \approx \langle k \rangle / N$ and $L_{\mathrm{ER}} \approx \ln N / \ln \langle k \rangle$) in order to assess whether the evolving friendship network exhibits small-world properties \cite{watts1998collective}. This baseline characterization is essential for the interpretation of the mixed-population results, as it reveals the network topology and production dynamics that emerge even in the absence of strategic reasoning. The results of all five analyses are presented in the following subsection.
+Finally, in order to establish the structural baseline against which the effects of the DRL policy should be measured, we provide a longitudinal characterization of the simulation under the pure greedy regime (0\% strategic agents). At each time step, we record the number of active, completed, and terminated papers; the mean agent utility and its standard deviation; and a set of network-level diagnostics that include the global clustering coefficient $C(t)$, the average shortest path length $L(t)$ in the giant component, the network density, and the number of connected components. We compare the observed clustering and path-length trajectories against Erd\H{o}s--R\'{e}nyi random-graph baselines ($C_{\mathrm{ER}} \approx \langle k \rangle / N$ and $L_{\mathrm{ER}} \approx \ln N / \ln \langle k \rangle$) in order to assess whether the evolving friendship network exhibits small-world properties \cite{watts1998collective}\review{, and compare the degree, clustering coefficient, size of the giant component, and mean path length of the initial and final networks with values reported for empirical co-authorship networks \cite{newman2001structure,newman2004coauthorship}}. This baseline characterization is essential for the interpretation of the mixed-population results, as it reveals the network topology and production dynamics that emerge even in the absence of strategic reasoning. The results of all five analyses are presented in \review{Section~\ref{sec:experiments_results}}.
+
+\subsection{\review{Robustness analyses}}
+\label{sec:robustness_design}
+\review{We complement the core experiment with five groups of analyses that test whether the learned behavior and its outcomes depend on the reward design, on the training process, and on the model's assumptions. Each retrained policy in these analyses is trained once, and the analyses that do not retrain the policy use the policy of the first training run.}
+
+\review{\textit{Benchmarks and ablations.} To test whether the learned policy adds anything beyond a simple rule, we replace it with two transparent heuristic policies: \emph{always withdraw}, which follows the greedy rules for raising and accepting ultimatums but never insists after rejection, and \emph{never raise}, which follows the greedy rule for accepting ultimatums but never raises one. To test whether the learned behavior is generated by the reward design, we retrain the policy with a destruction penalty $\lambda_{\text{destr}} \in \{0, 0.5, 2\}$ instead of 1, without reputational spillover ($\gamma = \theta = 0$), and without both. These policies are evaluated at 10\%, 50\%, and 100\% strategic agents with 10 seeds each.}
+
+\review{\textit{Training convergence and generalization.} We evaluate the checkpoints saved every 50 training episodes in a fixed environment: $n = 1{,}000$, 50\% strategic agents, $\varepsilon = 0$, and the same 5 seeds for all checkpoints. Since training uses $n = 1{,}000$ agents and evaluation uses $n = 10{,}000$, we also repeat the core experiment with $n = 1{,}000$.}
+
+\review{\textit{Sensitivity analysis.} We vary one parameter at a time, halving and doubling its default value unless stated otherwise: the reputation parameters $\gamma$, $\theta$, and $\alpha$; the discount rate $\rho \in \{0.01, 0.05\}$; the network density $\lambda_{\text{friendship}}$; the exploration rate ($\bar{e} \in \{0.01, 0.2\}$); the project duration ($[t_1,t_2] \in \{[4,44], [16,176]\}$); the team size ($(\lambda_K, K) \in \{(2,4), (5,12)\}$); and the initial weights ($\mu_w \in \{0.3, 0.7\}$, $\sigma_w \in \{0.1, 0.3\}$). Each setting is run with $n = 1{,}000$ agents and 5 seeds at 0\%, 50\%, and 100\% strategic agents. The policy is retrained for the parameters that enter the strategic trade-off directly, namely $\gamma$, $\theta$, and $\rho$; for the remaining parameters, the policy trained under the default values is kept fixed. To examine stronger reputational spillover than this range, we further retrain and evaluate the policy, with $n = 10{,}000$ and 10 seeds, under $\theta \in \{2, 5\}$ and under long-range spillover ($\alpha = 0.25$).}
+
+\review{\textit{Network construction.} We test three alternatives to the rules of Section~\ref{sec:network}: (i) cross-component exploration, in which, with probability $\epsilon_{\text{cross}} \in \{0.001, 0.01\}$, a recruiting author samples a collaborator uniformly from outside their connected component; (ii) a tie strength $s_G$ computed along the maximum-product path rather than a fewest-hop path; and (iii) a heterogeneous initial topology, generated by a configuration model with a log-normal degree sequence of the same mean degree.}
+
+\review{\textit{Authorship-credit regimes.} We replace the smooth position utility with a regime in which two roles carry most of the credit, $u^1(1) = a$, $u^1(2) = 0.8a$, and $u^1(j) = 0.1a$ for $j \ge 3$, and retrain the policy under it. In addition, we consider a mixed population in which half of the researchers, chosen at random, use this regime and the rest use the smooth one.}
+
+\review{The network-construction and credit-regime variants are evaluated at 0\%, 50\%, and 100\% strategic agents with $n = 10{,}000$ and 10 seeds.}
 
 \section{Results}
 \label{sec:experiments_results}
