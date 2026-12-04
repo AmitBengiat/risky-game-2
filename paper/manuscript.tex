@@ -357,13 +357,13 @@ Finally, in order to establish the structural baseline against which the effects
 \section{Results}
 \label{sec:experiments_results}
 
-Figure~\ref{fig:dynamics_baseline} presents the structural baseline of the simulation under the pure greedy regime (0\% strategic agents). Specifically, Figure~\ref{fig:dynamics_baseline_a} shows that paper production reaches a stable pipeline relatively quickly (around 100 simulation steps), with cumulative completions growing at roughly $86.8$ papers per step early in the simulation and $93.6$ in the late phase. Figure~\ref{fig:dynamics_baseline_b} documents one of the more striking features of the baseline: the Gini coefficient of cumulative utilities falls sharply from $0.994$ at the outset to $0.212$ by the simulation's end. This outcome can be explained by the fact that nearly all agents take the earliest steps have completed few or no papers, so the distribution is dominated by the handful of authors who happen to finish first. Later, as publications accumulate more broadly, inequality converges to a stable level. Figure~\ref{fig:dynamics_baseline_c} reveals that the friendship network remains fragmented throughout, settling into $666$ connected components with a global clustering coefficient of $C = 0.061$, which is well above the Erd\H{o}s--R\'{e}nyi expectation of $C_{\mathrm{ER}} \approx 0.002$ at the same density \cite{erdos1959random}. The absence of a single connected component is itself a meaningful result, as it suggests that academic collaboration naturally organizes into semi-isolated local clusters rather than a single integrated community, a pattern broadly consistent with empirical co-authorship networks~\cite{newman2001structure}.
+Figure~\ref{fig:dynamics_baseline} presents the structural baseline of the simulation under the pure greedy regime (0\% strategic agents)\review{, averaged over 10 runs}. Specifically, Figure~\ref{fig:dynamics_baseline_a} shows that paper production reaches a stable pipeline relatively quickly (around 100 simulation steps), with cumulative completions growing at roughly \review{$101$} papers per step early in the simulation and \review{$103$} in the late phase. Figure~\ref{fig:dynamics_baseline_b} documents one of the more striking features of the baseline: the Gini coefficient of cumulative utilities falls sharply from \review{$0.964$} at the outset to \review{$0.201$} by the simulation's end. This outcome can be explained by the fact that nearly all agents \review{in} the earliest steps have completed few or no papers, so the distribution is dominated by the handful of authors who happen to finish first. Later, as publications accumulate more broadly, inequality converges to a stable level. Figure~\ref{fig:dynamics_baseline_c} reveals that \review{the friendship network fragments gradually: it starts almost fully connected, with $26$ connected components and a giant component of $9{,}975$ researchers, and ends with $65$ components, while the giant component still contains $9{,}936$ researchers. The fragmentation is therefore generated during the simulation by the ties severed after destroyed papers, and the recruitment rule prevents the resulting components from reconnecting; with cross-component exploration, the final network is fully connected (Section~\ref{sec:results_robustness}).} The final global clustering coefficient\review{, $C = 0.073$,} is well above the Erd\H{o}s--R\'{e}nyi expectation of $C_{\mathrm{ER}} \approx \review{0.006}$ at the same density \cite{erdos1959random}. \review{Table~\ref{tab:network} compares the simulated network with empirical co-authorship networks \cite{newman2001structure}. The final clustering coefficient is close to that of the biomedical network (MEDLINE, $0.066$) and lower than in physics and computer science ($0.43$--$0.73$), and the mean distance in the giant component ($2.73$) is shorter than in all empirical networks ($4.0$--$9.7$), since the mean degree grows from $6.0$ at initialization to $58.1$ at the end of the simulation. Hence, the simulated network shares the giant component and the short distances of empirical co-authorship networks, but not their high clustering.}
 
 \begin{figure}[H]
     \centering
     \begin{subfigure}[t]{\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{panel_a_paper_dynamics.png}
+        \includegraphics[width=\textwidth]{fig2a_paper_dynamics.png}
         \caption{Cumulative completed (green) and terminated (red) papers together 
         with the number of active papers (blue, right axis).}
         \label{fig:dynamics_baseline_a}
@@ -371,7 +371,7 @@ Figure~\ref{fig:dynamics_baseline} presents the structural baseline of the simul
     \\[1ex]
     \begin{subfigure}[t]{\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{panel_b_utility.png}
+        \includegraphics[width=\textwidth]{fig2b_utility.png}
         \caption{Mean agent utility over time (purple) with $\pm 1$ SD band, and 
         the Gini coefficient of cumulative utilities (orange, right axis).}
         \label{fig:dynamics_baseline_b}
@@ -379,104 +379,70 @@ Figure~\ref{fig:dynamics_baseline} presents the structural baseline of the simul
     \\[1ex]
     \begin{subfigure}[t]{\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{panel_c_network.png}
-        \caption{Global clustering coefficient $C(t)$ (red) and number of connected 
-        components (blue, right axis), reflecting a network that remains fragmented 
-        throughout the simulation.}
+        \includegraphics[width=\textwidth]{fig2c_network.png}
+        \caption{Global clustering coefficient $C(t)$ (red) and number of connected
+        components (blue, right axis)\review{.}}
         \label{fig:dynamics_baseline_c}
     \end{subfigure}
-    \caption{Longitudinal dynamics of the simulation under the pure greedy baseline 
-    (0\% strategic agents).}
+    \caption{Longitudinal dynamics of the simulation under the pure greedy baseline
+    (0\% strategic agents)\review{, recorded every 5 steps. Lines are means over 10 runs with $n = 10{,}000$, and shaded bands are 95\% confidence intervals across runs; in panel (b), the purple band is the mean within-run $\pm 1$ SD of utility}.}
     \label{fig:dynamics_baseline}
 \end{figure}
 
 Figure~\ref{fig:utility_distribution_mixed} shows the utility distributions 
-for strategic (blue) and greedy (red) agents across all population compositions. In every configuration, the strategic distributions sit to the right of their greedy counterparts - strategic agents consistently earn more than their myopic peers in the same environment. The gap is largest when strategic agents are rare: at 10\% strategic prevalence, the mean utility of strategic agents reaches $35{,}010$ against $26{,}765$ for greedy agents, a relative premium of $30.8\%$. As strategic density grows, this premium contracts, falling to $20.7\%$ at 80\% prevalence. Notably, the mean utility of greedy agents also declines as more strategic agents enter the population, dropping from $27{,}396$ in the pure-greedy baseline to $25{,}370$ at 90\% strategic density. In other words, greedy agents are made worse off not only 
-relative to their strategic peers but in absolute terms compared to a world without strategic agents at all. The exact statistical properties of these distributions are provided in the Appendix, Table~\ref{tab:mixed_results}.
+for strategic (blue) and greedy (red) agents across all population compositions. In every \review{mixed} configuration, \review{the modes of the two distributions nearly coincide, and the strategic distribution has a heavier right tail} - strategic agents consistently earn more than their myopic peers in the same environment. The gap is largest when strategic agents are rare: at 10\% strategic prevalence, the mean utility of strategic agents reaches \review{$15{,}213$} against \review{$14{,}389$} for greedy agents, a relative premium of \review{$5.7\%$ ($\pm 0.5$)}. As strategic density grows, this premium contracts, falling to \review{$1.6\%$ ($\pm 0.5$)} at 80\% prevalence. \review{The decline differs between the three training runs: at 80\%, the premium is $2.9\%$, $1.4\%$, and $0.5\%$, respectively.} \review{In contrast to the premium, the mean utility of greedy agents increases} as more strategic agents enter the population, \review{rising} from \review{$14{,}308$} in the pure-greedy baseline to \review{$15{,}141$} at 90\% strategic density. In other words, greedy agents are made \review{better} off in absolute terms compared to a world without strategic agents at all\review{, although less so than their strategic peers}. The exact statistical properties of these distributions are provided in the Appendix, Table~\ref{tab:mixed_results}.
 
 \begin{figure}[!ht]
     \centering
-    \includegraphics[width=0.95\linewidth]{utility_distribution_adjusted_view.png}
-    \caption{Utility distributions for strategic (blue) and greedy (red) agents across varying population compositions. Each curve represents the probability density of cumulative utilities at a fixed strategic-agent percentage (0\% to 100\% in 10\% increments.}
+    \includegraphics[width=0.95\linewidth]{fig3_utility_distributions.png}
+    \caption{Utility distributions for strategic (blue) and greedy (red) agents across varying population compositions. Each \review{panel shows the kernel density estimates} of cumulative utilities at a fixed strategic-agent percentage (0\% to 100\% in 10\% increments\review{), pooled over the agents of 30 runs (10 runs at 0\%)}.}
     \label{fig:utility_distribution_mixed}
 \end{figure}
 
-Table~\ref{tab:core_outcomes} summarizes system-level outcomes as the fraction of strategic agents varies from 0\% to 100\%. The table contains the following propertoes: \textit{Ultimata/Paper}: mean number of ultimatums raised per paper, broken down by accepted (Acc.), withdrawn (With.), and terminated (Term.) outcomes. \textit{Paper Rates}: paper completion and destruction  rates. \textit{Pap/Ag}: mean number of completed papers per agent. $\mu_U$\,($\sigma_U$): mean and standard deviation of cumulative utilities for strategic, greedy, and combined populations. \textit{Gini}: Gini coefficient of cumulative utilities for each subpopulation. Importantly, the total number of ultimatums raised per paper changes is remind almost constant, from $0.937$ in the pure-greedy case to $1.019$ in the fully strategic population. What changes dramatically is what happens after an ultimatum fails: the termination rate per paper falls from $0.120$ under the pure-greedy regime to $0.000$ when all agents are strategic, while the withdrawal rate rises from $0.391$ to $0.694$. Moreover, as terminations disappear, paper throughput improves substantially as indicated by the completion rate, which rises from $0.853$ to $0.970$, and the mean number of completed papers per agent grows from $15.205$ to $16.857$. Notably, the Gini coefficient of cumulative utilities stays near $0.21$--$0.23$ across all compositions and for both subpopulations, suggesting that the shift toward strategic behavior raises the overall level of academic output without altering its distribution.
+Table~\ref{tab:core_outcomes} summarizes system-level outcomes as the fraction of strategic agents varies from 0\% to 100\%. The table contains the following \review{properties}: \textit{Ultimata/Paper}: mean number of ultimatums raised per paper, broken down by accepted (Acc.), withdrawn (With.), and terminated (Term.) outcomes. \textit{Paper Rates}: paper completion and destruction rates. \textit{Pap/Ag}: mean number of completed papers per agent. $\mu_U$: mean \review{cumulative utility of strategic and greedy agents. \textit{Rel.\,\%}: relative utility premium of strategic agents.} \textit{Gini}: Gini coefficient of cumulative utilities \review{over all agents}. Importantly, the total number of ultimatums raised per paper \review{falls from $0.931$ in the pure-greedy case to $0.010$ in the fully strategic population (a difference of $-0.922 \pm 0.005$), because strategic agents almost never raise an ultimatum (Figure~\ref{fig:ultimatum_behavior}). Consequently, the termination rate per paper falls from $0.123$ to $0.002$}. Moreover, as terminations disappear, paper throughput improves substantially as indicated by the completion rate, which rises from \review{$0.873$ to $0.998$ ($+0.124 \pm 0.002$)}, and the mean number of completed papers per agent grows from \review{$15.91$ to $16.85$ ($+0.94 \pm 0.04$)}. \review{The mean utility of all agents increases by $1{,}069 \pm 45$, while the Gini coefficient rises slightly, from $0.201$ to $0.221$ ($+0.020 \pm 0.001$). The gain is concentrated in the upper part of the distribution: between the pure-greedy and the fully strategic populations, the 90th percentile of cumulative utility increases by $2{,}588 \pm 95$ and the median by $734 \pm 38$, whereas the 10th percentile does not change significantly ($+42 \pm 33$; Table~\ref{tab:mixed_results}).} \review{Hence,} the shift toward strategic behavior raises the overall level of academic output\review{, and slightly widens} its distribution.
 
 \begin{table}[!ht]
 \centering
-\caption{System-level indicators of ultimatum behavior, paper throughput, and 
-inequality across all population compositions. }
+\caption{\review{System-level indicators of ultimatum behavior, paper throughput, utility, and inequality across population compositions. Values are means over 30 runs (10 runs at 0\%) with 95\% confidence intervals in small font. Ultimatums per paper are divided by initiated papers; completion and destruction rates by papers that ended. \textit{Rel.\,\%}: relative utility premium of strategic over greedy agents.}}
 \label{tab:core_outcomes}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{c|cccc|cc|c|ccc|ccc|ccc}
+\begin{tabular}{c|cccc|cc|c|cc|c|c}
 \hline
- & \multicolumn{4}{c|}{\textbf{Ultimata / Paper}} 
- & \multicolumn{2}{c|}{\textbf{Paper Rates}} & 
- & \multicolumn{3}{c|}{\textbf{$\mu_{U}$ ($\sigma_{U}$)}} 
- & \multicolumn{3}{c|}{\textbf{Advantage}} 
- & \multicolumn{3}{c}{\textbf{Gini}} \\
-\textbf{Strat.\%} & Total & Acc. & With. & Term. 
- & Compl. & Destr. & Pap/Ag 
- & Strat. & Greedy & All 
- & Abs. & Rel.\% & 
- & All & Strat. & Greedy \\
+ & \multicolumn{4}{c|}{\textbf{Ultimata / Paper}} & \multicolumn{2}{c|}{\textbf{Paper Rates}} & & \multicolumn{2}{c|}{\textbf{$\mu_{U}$}} & & \\
+\textbf{Strat.\%} & Total & Acc. & With. & Term. & Compl. & Destr. & Pap/Ag & Strat. & Greedy & Rel.\% & Gini \\
 \hline
-0 & 0.937 & 0.427 & 0.391 & 0.120 & 0.853 & 0.120 & 15.205 
-  & --- & 27{,}396 (10{,}841) & 27{,}396 (10{,}841) 
-  & --- & --- & & 0.212 & --- & 0.212 \\
-10 & 0.941 & 0.388 & 0.449 & 0.105 & 0.869 & 0.105 & 15.301 
-   & 35{,}010 (13{,}215) & 26{,}765 (10{,}875) & 27{,}589 (11{,}403) 
-   & 8{,}246 & 30.8 & & 0.222 & 0.208 & 0.218 \\
-20 & 0.947 & 0.362 & 0.492 & 0.093 & 0.880 & 0.093 & 15.425 
-   & 33{,}455 (12{,}280) & 26{,}457 (10{,}840) & 27{,}856 (11{,}489) 
-   & 6{,}998 & 26.5 & & 0.223 & 0.203 & 0.221 \\
-30 & 0.960 & 0.346 & 0.533 & 0.081 & 0.892 & 0.081 & 15.677 
-   & 33{,}204 (12{,}565) & 26{,}296 (10{,}797) & 28{,}369 (11{,}789) 
-   & 6{,}908 & 26.3 & & 0.224 & 0.205 & 0.221 \\
-40 & 0.976 & 0.339 & 0.568 & 0.069 & 0.903 & 0.069 & 15.758 
-   & 32{,}241 (12{,}035) & 26{,}123 (10{,}857) & 28{,}570 (11{,}732) 
-   & 6{,}118 & 23.4 & & 0.223 & 0.205 & 0.224 \\
-50 & 0.985 & 0.331 & 0.596 & 0.057 & 0.914 & 0.057 & 15.950 
-   & 32{,}142 (12{,}320) & 25{,}786 (10{,}938) & 28{,}964 (12{,}075) 
-   & 6{,}356 & 24.6 & & 0.227 & 0.210 & 0.228 \\
-60 & 0.987 & 0.332 & 0.610 & 0.045 & 0.927 & 0.045 & 16.118 
-   & 31{,}691 (11{,}946) & 25{,}663 (10{,}638) & 29{,}280 (11{,}816) 
-   & 6{,}028 & 23.5 & & 0.221 & 0.208 & 0.225 \\
-70 & 0.998 & 0.327 & 0.638 & 0.033 & 0.938 & 0.033 & 16.367 
-   & 31{,}499 (12{,}131) & 25{,}765 (10{,}641) & 29{,}779 (11{,}995) 
-   & 5{,}733 & 22.3 & & 0.219 & 0.211 & 0.222 \\
-80 & 1.005 & 0.331 & 0.653 & 0.021 & 0.950 & 0.021 & 16.560 
-   & 31{,}211 (11{,}714) & 25{,}858 (10{,}749) & 30{,}140 (11{,}725) 
-   & 5{,}353 & 20.7 & & 0.213 & 0.207 & 0.223 \\
-90 & 1.019 & 0.331 & 0.678 & 0.010 & 0.960 & 0.010 & 16.660 
-   & 30{,}974 (11{,}917) & 25{,}370 (10{,}754) & 30{,}413 (11{,}925) 
-   & 5{,}604 & 22.1 & & 0.216 & 0.212 & 0.227 \\
-100 & 1.019 & 0.325 & 0.694 & 0.000 & 0.970 & 0.000 & 16.857 
-    & 30{,}759 (11{,}875) & --- & 30{,}759 (11{,}875) 
-    & --- & --- & & 0.211 & 0.211 & --- \\
+0 & 0.931 {\tiny $\pm$0.002} & 0.426 & 0.382 & 0.123 & 0.873 {\tiny $\pm$0.001} & 0.127 & 15.91 {\tiny $\pm$0.04} & --- & 14{,}308 {\tiny $\pm$44} & --- & 0.201 \\
+10 & 0.835 {\tiny $\pm$0.001} & 0.367 & 0.358 & 0.110 & 0.887 {\tiny $\pm$0.001} & 0.113 & 16.06 {\tiny $\pm$0.01} & 15{,}213 {\tiny $\pm$61} & 14{,}389 {\tiny $\pm$19} & 5.7 {\tiny $\pm$0.5} & 0.202 \\
+20 & 0.740 {\tiny $\pm$0.001} & 0.315 & 0.327 & 0.098 & 0.900 {\tiny $\pm$0.001} & 0.100 & 16.16 {\tiny $\pm$0.01} & 15{,}232 {\tiny $\pm$56} & 14{,}419 {\tiny $\pm$13} & 5.6 {\tiny $\pm$0.4} & 0.204 \\
+30 & 0.647 {\tiny $\pm$0.001} & 0.270 & 0.292 & 0.085 & 0.913 {\tiny $\pm$0.001} & 0.087 & 16.27 {\tiny $\pm$0.02} & 15{,}246 {\tiny $\pm$24} & 14{,}481 {\tiny $\pm$17} & 5.3 {\tiny $\pm$0.2} & 0.206 \\
+40 & 0.555 {\tiny $\pm$0.001} & 0.230 & 0.253 & 0.072 & 0.926 {\tiny $\pm$0.001} & 0.074 & 16.38 {\tiny $\pm$0.01} & 15{,}234 {\tiny $\pm$24} & 14{,}556 {\tiny $\pm$19} & 4.7 {\tiny $\pm$0.2} & 0.208 \\
+50 & 0.463 {\tiny $\pm$0.001} & 0.192 & 0.212 & 0.059 & 0.939 {\tiny $\pm$0.001} & 0.061 & 16.47 {\tiny $\pm$0.01} & 15{,}217 {\tiny $\pm$22} & 14{,}655 {\tiny $\pm$30} & 3.8 {\tiny $\pm$0.3} & 0.210 \\
+60 & 0.372 {\tiny $\pm$0.001} & 0.157 & 0.169 & 0.047 & 0.952 {\tiny $\pm$0.001} & 0.048 & 16.56 {\tiny $\pm$0.01} & 15{,}232 {\tiny $\pm$21} & 14{,}754 {\tiny $\pm$44} & 3.2 {\tiny $\pm$0.4} & 0.212 \\
+70 & 0.282 {\tiny $\pm$0.001} & 0.121 & 0.126 & 0.035 & 0.964 {\tiny $\pm$0.002} & 0.036 & 16.65 {\tiny $\pm$0.02} & 15{,}260 {\tiny $\pm$17} & 14{,}872 {\tiny $\pm$46} & 2.6 {\tiny $\pm$0.3} & 0.214 \\
+80 & 0.191 {\tiny $\pm$0.002} & 0.085 & 0.084 & 0.023 & 0.976 {\tiny $\pm$0.002} & 0.024 & 16.72 {\tiny $\pm$0.01} & 15{,}286 {\tiny $\pm$13} & 15{,}045 {\tiny $\pm$66} & 1.6 {\tiny $\pm$0.5} & 0.216 \\
+90 & 0.102 {\tiny $\pm$0.003} & 0.046 & 0.044 & 0.012 & 0.988 {\tiny $\pm$0.002} & 0.012 & 16.79 {\tiny $\pm$0.01} & 15{,}332 {\tiny $\pm$17} & 15{,}141 {\tiny $\pm$102} & 1.3 {\tiny $\pm$0.8} & 0.219 \\
+100 & 0.010 {\tiny $\pm$0.005} & 0.003 & 0.005 & 0.002 & 0.998 {\tiny $\pm$0.001} & 0.002 & 16.85 {\tiny $\pm$0.01} & 15{,}377 {\tiny $\pm$11} & --- & --- & 0.221 \\
 \hline
 \end{tabular}%
 }
 \end{table}
 
-Figure~\ref{fig:ultimatum_behavior} outlines ultimatum behavior by agent type. Namely, Figure~\ref{fig:ult_a} shows that strategic and greedy agents raise ultimatums at essentially the same rate, ranging between $0.29$ and $0.31$ per paper participated, ruling out the possibility that the DRL policy simply learns to avoid raising demands altogether. Figure~\ref{fig:ult_b} shows that among the $1{,}039{,}202$ ultimatums raised by strategic initiators, the termination rate is zero without exception — every failed demand ends in voluntary withdrawal. Among greedy initiators, by contrast, roughly one in eight ultimatums destroys the manuscript. Figure~\ref{fig:ult_c} shows that strategic agents acting as responders accept incoming ultimatums at noticeably lower rates than greedy responders ($51$--$60\%$ versus $67$--$73\%$), suggesting that the DRL policy also learns that accepting others' demands costs more in positional utility than it saves in reputational terms. Figure~\ref{fig:ult_d} shows that acceptance rates fall steeply with the size of the demanded positional jump, from around $51\%$ for a single-step improvement to below $11\%$ for gaps of four or more positions.
+Figure~\ref{fig:ultimatum_behavior} outlines ultimatum behavior by agent type. Namely, Figure~\ref{fig:ult_a} shows that \review{strategic agents almost never raise ultimatums: their initiation rate is at most $0.003$ per paper participated, compared with $0.29$--$0.31$ for greedy agents, and the probability that a strategic agent raises an ultimatum when the decision is available is between $0.1\%$ and $0.9\%$ (Table~\ref{tab:ultimatum_dynamics}). The DRL policy therefore learns to avoid raising demands altogether.} Figure~\ref{fig:ult_b} shows that among the \review{$101{,}169$} ultimatums raised by strategic initiators \review{in the mixed populations, $30.3\%$ terminated the paper, compared with $12.8\%$ of the $22.8$ million ultimatums raised by greedy initiators. These rare strategic ultimatums are raised almost exclusively by the policy of one training run, while the other two policies raise fewer than two ultimatums per run on average.} Figure~\ref{fig:ult_c} shows that strategic agents acting as responders accept incoming ultimatums at \review{rates similar to those of} greedy responders (\review{$68$--$73\%$} versus \review{$66$--$74\%$})\review{, with considerable variation between training runs (at 50\%, $61\%$, $70\%$, and $81\%$ for the three policies)}. Figure~\ref{fig:ult_d} shows that acceptance rates fall steeply with the size of the demanded positional jump, from around \review{$61\%$} for a single-step improvement to below \review{$16\%$} for gaps of four or more positions.
 The exact statistical properties of these distributions are provided in the Appendix, Table~\ref{tab:ultimatum_dynamics}.
 
 \begin{figure}[H]
     \centering
     \begin{subfigure}[t]{0.82\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{panel_a_initiation_rate.png}
+        \includegraphics[width=\textwidth]{fig4a_initiation_rate.png}
         \caption{Per-agent initiation rate (ultimatums raised per paper participated) 
-        for strategic (blue) and greedy (red) agents, with $\pm 1$ SE error bars; 
-        rates are nearly identical across all compositions.}
+        for strategic (blue) and greedy (red) agents\review{; error bars are 95\% confidence intervals across runs}.}
         \label{fig:ult_a}
     \end{subfigure}
     \\[1ex]
     \begin{subfigure}[t]{0.82\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{panel_b_outcome_distribution.png}
+        \includegraphics[width=\textwidth]{fig4b_outcome_distribution.png}
         \caption{Outcome composition (accepted, withdrawn, terminated) by initiator 
         type, aggregated across all mixed-population configurations.}
         \label{fig:ult_b}
@@ -484,7 +450,7 @@ The exact statistical properties of these distributions are provided in the Appe
     \\[1ex]
     \begin{subfigure}[t]{0.82\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{panel_c_response_behavior.png}
+        \includegraphics[width=\textwidth]{fig4c_response_behavior.png}
         \caption{Acceptance rate when a strategic versus a greedy agent acts as 
         responder to an incoming ultimatum, across all population compositions.}
         \label{fig:ult_c}
@@ -492,61 +458,167 @@ The exact statistical properties of these distributions are provided in the Appe
     \\[1ex]
     \begin{subfigure}[t]{0.82\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{panel_d_success_by_gap.png}
+        \includegraphics[width=\textwidth]{fig4d_success_by_gap.png}
         \caption{Acceptance rate as a function of the position gap demanded 
-        (1--7 positions), aggregated across all configurations.}
+        (1--7 positions), aggregated across all configurations\review{; error bars are 95\% confidence intervals across runs}.}
         \label{fig:ult_d}
     \end{subfigure}
-    \caption{Ultimatum behavior by agent type across population compositions.}
+    \caption{Ultimatum behavior by agent type across population compositions\review{, over 30 runs per composition (10 runs at 0\%) with $n = 10{,}000$}.}
     \label{fig:ultimatum_behavior}
 \end{figure}
 
-Figure~\ref{fig:timing} examines the timing of ultimatums within the paper lifecycle. Figure~\ref{fig:timing_kde} shows that strategic and greedy agents differ in when they raise ultimatums: while greedy agents peak sharply in the earliest weeks (Med$=24$), strategic agents exhibit a flatter, more delayed distribution with a median of $34$ weeks, suggesting that the DRL policy learns to wait for more favorable conditions before issuing demands. Figure~\ref{fig:timing_outcome} shows why timing nevertheless matters. Ultimatums raised early in a project, when sunk costs are low, are accepted at around $51\%$ and result in termination only $2.4\%$ of the time. By the final weeks of a project, acceptance rates have fallen to roughly $14\%$ and termination rates have risen sharply; unless strategic agents are present, in which case the insistence decision is suppressed, and destruction rates approach zero regardless of timing.
+Figure~\ref{fig:timing} examines the timing of ultimatums within the paper lifecycle. Figure~\ref{fig:timing_kde} shows that strategic and greedy agents \review{do not} differ in when they raise ultimatums: \review{both distributions peak in the earliest weeks and decline with the week of the paper, with the same median of $24$ weeks.} Figure~\ref{fig:timing_outcome} shows why timing nevertheless matters. Ultimatums raised early in a project, when sunk costs are low, are accepted at around \review{$68\%$} and result in termination only \review{$0.3\%$} of the time. By the final weeks of a project, acceptance rates have fallen to roughly \review{$22\%$} and termination rates have risen \review{to $41\%$}.
 
 \begin{figure}[H]
     \centering
     \begin{subfigure}[t]{0.85\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{figure_b_timing_kde.png}
-        \caption{Density of the week at which ultimatums are raised, shown separately 
-        for strategic (blue, $n=1{,}039{,}202$) and greedy (red, $n=678{,}148$) 
-        initiators; dashed vertical lines indicate the respective medians 
-        (Med$=34$ and Med$=24$).}
+        \includegraphics[width=\textwidth]{fig5a_timing_kde.png}
+        \caption{Density of the week at which ultimatums are raised, shown separately
+        for strategic (blue, \review{$n=101{,}169$}) and greedy (red, \review{$n=22{,}844{,}038$})
+        initiators; dashed vertical lines indicate the respective medians
+        (\review{both equal to $24$}).}
         \label{fig:timing_kde}
     \end{subfigure}
     \\[1ex]
     \begin{subfigure}[t]{0.85\textwidth}
         \centering
-        \includegraphics[width=\textwidth]{figure_b_outcome_by_timing.png}
+        \includegraphics[width=\textwidth]{fig5b_outcome_by_timing.png}
         \caption{Outcome composition (accepted, withdrawn, terminated) as a function 
         of the week interval in which the ultimatum was raised, aggregated across 
         all mixed-population configurations.}
         \label{fig:timing_outcome}
     \end{subfigure}
     \caption{Temporal dynamics of ultimatums within the paper lifecycle, aggregated 
-    across all mixed-population configurations.}
+    across all mixed-population configurations\review{ and their 30 runs each}.}
     \label{fig:timing}
 \end{figure}
 
-Figure~\ref{fig:lotka_ccdf_overlay} plots the complementary cumulative distribution of completed papers per author on log--log axes for each population composition. The two panels tell qualitatively different stories. For greedy agents, the curves are tightly clustered regardless of how many strategic agents are present; mean output stays between $43.1$ and $45.7$ papers per agent, and the fitted power-law exponent barely alters. Greedy agents are largely passive recipients of the collaboration environment rather than active shapers of it. For strategic agents the picture changes as their numbers grow: mean output falls from $62.0$ papers at 10\% prevalence to 
-$54.8$ at 100\%, the power-law tail exponent rises from $9.17$ to $12.81$, and the lognormal $\hat{\sigma}$ contracts from $0.29$ to $0.20$. The highest producers are drawn toward the mean as competition among strategic agents intensifies and the advantages available in a largely myopic environment erode. The top-$10\%$ share declines for both groups as strategic density grows, from $15.3\%$ to $14.1\%$ for strategic agents and from $15.9\%$ to $14.5\%$ for greedy agents. Rather than concentrating output among the most capable agents, a higher prevalence of strategic behavior appears to equalize it. Full distributional statistics are reported in the Appendix, Table~\ref{tab:lotka_stats}.
+Figure~\ref{fig:lotka_ccdf_overlay} plots the complementary cumulative distribution of completed papers per author on log--log axes for each population composition. \review{For both agent types, the curves are tightly clustered regardless of how many strategic agents are present. The mean output of strategic agents stays between $54.5$ and $54.8$ completed papers per author, while that of greedy agents rises from $48.8$ in the pure-greedy population to $50.9$ at 90\% strategic agents, in line with their utility gain (Figure~\ref{fig:utility_distribution_mixed}).} The top-$10\%$ share declines \review{slightly} as strategic density grows, from \review{$14.8\%$ to $14.1\%$}. \review{The maximum-likelihood fits do not support Lotka's law. The fitted tail exponents ($\hat{\alpha} = 8.2$--$8.8$) are far steeper than the exponent of about $2$ implied by Lotka's law \cite{lotka1926frequency}, and the log-normal distribution fits the data better than the power law in 19 of the 21 distributions (likelihood-ratio $p < 0.05$). We therefore describe productivity as a right-skewed distribution rather than a power law.} Full distributional statistics are reported in the Appendix, Table~\ref{tab:lotka_stats}.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.99\linewidth]{lotka_ccdf_overlay.png}
+    \includegraphics[width=0.99\linewidth]{fig6_lotka_ccdf.png}
     \caption{Productivity CCDF by agent type across population compositions. 
     Each panel plots the complementary cumulative distribution function 
     $P(X \geq x)$ of completed papers per author on log--log axes. 
-    \textit{Left}: greedy agents across mixed-population configurations 
-    (10\%--90\% strategic prevalence); curves are tightly clustered, 
-    indicating that greedy productivity is largely invariant to population 
-    composition. \textit{Right}: strategic agents across configurations 
-    (10\%--100\% strategic prevalence); curves shift leftward and compress 
-    as strategic density increases, reflecting the erosion of individual 
-    advantage under intensified competition among forward-looking agents. 
-    Darker shades correspond to higher fractions of strategic agents.}
+    \textit{Left}: greedy agents across mixed-population configurations
+    (10\%--90\% strategic prevalence)\review{.} \textit{Right}: strategic agents across configurations
+    (10\%--100\% strategic prevalence)\review{.}
+    Darker shades correspond to higher fractions of strategic agents\review{. Each curve pools the authors of 30 runs; dashed lines are the maximum-likelihood power-law fits to the tail $x \ge x_{\min}$ (Table~\ref{tab:lotka_stats})}.}
     \label{fig:lotka_ccdf_overlay}
 \end{figure}
+
+\subsection{\review{Robustness analyses}}
+\label{sec:results_robustness}
+\review{Table~\ref{tab:benchmarks} compares the learned policy with the two heuristic policies of Section~\ref{sec:robustness_design}. The learned policy achieves a slightly but significantly higher completion rate than both heuristics at 50\% strategic agents ($0.939 \pm 0.001$, compared with $0.931$ for always withdraw and $0.932$ for never raise), and at 10\% its strategic agents obtain a higher mean utility ($15{,}213$, compared with $15{,}089$ and $14{,}945$). Always withdraw keeps raising ultimatums at the greedy rate, whereas the learned policy, like never raise, almost never raises them; the two differ mainly in how strategic agents respond to the ultimatums of others.}
+
+\review{Table~\ref{tab:ablations} shows that the avoidance of ultimatums is not generated by the reward design. All five retrained policies raise practically no ultimatums, at most one per run on average in the mixed populations, also without the destruction penalty ($\lambda_{\text{destr}} = 0$), without reputational spillover, and without both; the only exception is the policy trained without both, which raises $46$ ultimatums per run at 100\% strategic agents, none of which terminates a paper. The acceptance rate of strategic responders, by contrast, varies between policies ($0.53$--$0.85$ at 50\%) and is not monotone in $\lambda_{\text{destr}}$. The completion rate at 50\% strategic agents is between $0.934$ and $0.943$ for all policies.}
+
+\begin{table}[!ht]
+\centering
+\caption{\review{Learned policy versus transparent heuristic policies (means with 95\% confidence intervals; 30 runs for the learned policy and 10 runs for each heuristic). \textit{Raised (S)}: ultimatums raised by strategic agents per run. \textit{Resp.\ accept (S)}: share of acceptances when a strategic agent responds to an ultimatum.}}
+\label{tab:benchmarks}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{ll|ccccc}
+\hline
+\textbf{Policy} & \textbf{Strat.} & Completion & Raised (S) & Resp.\ accept (S) & $\mu_U$ strat. & Rel.\,\% \\
+\hline
+Learned (pooled) & 10\% & 0.887 {\tiny $\pm$0.001} & 26 & 0.68 & 15{,}213 {\tiny $\pm$61} & 5.7 {\tiny $\pm$0.5} \\
+ & 50\% & 0.939 {\tiny $\pm$0.001} & 247 & 0.71 & 15{,}217 {\tiny $\pm$22} & 3.8 {\tiny $\pm$0.3} \\
+ & 100\% & 0.998 {\tiny $\pm$0.001} & 1{,}674 & 0.44 & 15{,}377 {\tiny $\pm$11} & --- \\
+\hline
+Always withdraw & 10\% & 0.884 {\tiny $\pm$0.001} & 19{,}192 & 0.73 & 15{,}089 {\tiny $\pm$92} & 5.1 {\tiny $\pm$0.7} \\
+ & 50\% & 0.931 {\tiny $\pm$0.000} & 93{,}158 & 0.72 & 15{,}178 {\tiny $\pm$48} & 5.2 {\tiny $\pm$0.6} \\
+ & 100\% & 1.000 {\tiny $\pm$0.000} & 177{,}865 & 0.71 & 15{,}329 {\tiny $\pm$23} & --- \\
+\hline
+Never raise & 10\% & 0.885 {\tiny $\pm$0.001} & 0 & 0.73 & 14{,}945 {\tiny $\pm$115} & 3.9 {\tiny $\pm$0.9} \\
+ & 50\% & 0.932 {\tiny $\pm$0.001} & 0 & 0.73 & 15{,}108 {\tiny $\pm$50} & 3.8 {\tiny $\pm$0.6} \\
+ & 100\% & 1.000 {\tiny $\pm$0.000} & 0 & -- & 15{,}371 {\tiny $\pm$18} & --- \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[!ht]
+\centering
+\caption{\review{Policies retrained without the destruction penalty, with other penalty values, and without reputational spillover (means with 95\% confidence intervals over 10 runs). Columns as in Table~\ref{tab:benchmarks}.}}
+\label{tab:ablations}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{ll|ccccc}
+\hline
+\textbf{Training} & \textbf{Strat.} & Completion & Raised (S) & Resp.\ accept (S) & $\mu_U$ strat. & Rel.\,\% \\
+\hline
+$\lambda_{\text{destr}}=1$ (first run) & 10\% & 0.886 {\tiny $\pm$0.001} & 78 & 0.60 & 15{,}193 {\tiny $\pm$130} & 5.6 {\tiny $\pm$1.0} \\
+ & 50\% & 0.936 {\tiny $\pm$0.001} & 739 & 0.61 & 15{,}226 {\tiny $\pm$50} & 4.2 {\tiny $\pm$0.7} \\
+ & 100\% & 0.993 {\tiny $\pm$0.000} & 5{,}020 & 0.47 & 15{,}390 {\tiny $\pm$24} & --- \\
+\hline
+$\lambda_{\text{destr}}=0$ & 10\% & 0.885 {\tiny $\pm$0.001} & 0 & 0.57 & 15{,}185 {\tiny $\pm$74} & 5.5 {\tiny $\pm$0.6} \\
+ & 50\% & 0.936 {\tiny $\pm$0.001} & 0 & 0.63 & 15{,}209 {\tiny $\pm$29} & 3.9 {\tiny $\pm$0.6} \\
+ & 100\% & 1.000 {\tiny $\pm$0.000} & 0 & -- & 15{,}371 {\tiny $\pm$18} & --- \\
+\hline
+$\lambda_{\text{destr}}=0.5$ & 10\% & 0.887 {\tiny $\pm$0.001} & 0 & 0.78 & 15{,}181 {\tiny $\pm$99} & 5.5 {\tiny $\pm$0.8} \\
+ & 50\% & 0.942 {\tiny $\pm$0.001} & 0 & 0.79 & 15{,}223 {\tiny $\pm$50} & 3.5 {\tiny $\pm$0.6} \\
+ & 100\% & 1.000 {\tiny $\pm$0.000} & 0 & -- & 15{,}371 {\tiny $\pm$18} & --- \\
+\hline
+$\lambda_{\text{destr}}=2$ & 10\% & 0.884 {\tiny $\pm$0.001} & 0 & 0.49 & 15{,}164 {\tiny $\pm$87} & 5.7 {\tiny $\pm$0.6} \\
+ & 50\% & 0.934 {\tiny $\pm$0.001} & 0 & 0.53 & 15{,}197 {\tiny $\pm$57} & 4.4 {\tiny $\pm$0.8} \\
+ & 100\% & 1.000 {\tiny $\pm$0.000} & 0 & 0.50 & 15{,}369 {\tiny $\pm$19} & --- \\
+\hline
+No spillover & 10\% & 0.888 {\tiny $\pm$0.001} & 0 & 0.82 & 15{,}116 {\tiny $\pm$139} & 5.1 {\tiny $\pm$1.0} \\
+ & 50\% & 0.942 {\tiny $\pm$0.000} & 1 & 0.77 & 15{,}155 {\tiny $\pm$42} & 2.9 {\tiny $\pm$0.5} \\
+ & 100\% & 1.000 {\tiny $\pm$0.000} & 0 & -- & 15{,}371 {\tiny $\pm$18} & --- \\
+\hline
+No spillover, $\lambda_{\text{destr}}=0$ & 10\% & 0.888 {\tiny $\pm$0.001} & 1 & 0.83 & 15{,}115 {\tiny $\pm$105} & 5.0 {\tiny $\pm$0.8} \\
+ & 50\% & 0.943 {\tiny $\pm$0.000} & 0 & 0.85 & 15{,}164 {\tiny $\pm$35} & 2.8 {\tiny $\pm$0.5} \\
+ & 100\% & 1.000 {\tiny $\pm$0.000} & 46 & 0.81 & 15{,}378 {\tiny $\pm$17} & --- \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+\review{Figure~\ref{fig:checkpoints} reports the frozen checkpoints of the three training runs. From the first checkpoint (episode 50), the completion rate stays between $0.926$ and $0.955$ in all three runs, and the probability of raising an ultimatum stays below $0.025$. The acceptance rate of strategic responders, however, changes considerably between checkpoints, from below $0.05$ to above $0.98$ in every run. The aggregate outcome therefore converges early, while the policy for responding to the ultimatums of others does not converge to a single value. The policy trained with $n = 1{,}000$ agents also generalizes to the evaluation population: with $n = 1{,}000$, the completion rate is $0.874$, $0.937$, and $0.992$ at 0\%, 50\%, and 100\% strategic agents, compared with $0.873$, $0.936$, and $0.993$ with $n = 10{,}000$.}
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=\linewidth]{fig7b_checkpoints.png}
+    \caption{\review{Evaluation of frozen checkpoints of the three training runs in a fixed environment ($n = 1{,}000$, 50\% strategic agents, $\varepsilon = 0$). Points are means over the same 5 seeds for all checkpoints, and error bars are 95\% confidence intervals.}}
+    \label{fig:checkpoints}
+\end{figure}
+
+\review{Figure~\ref{fig:sensitivity} summarizes the sensitivity analysis (full results in the Appendix, Table~\ref{tab:sensitivity}). The completion rate increases from 0\% to 50\% to 100\% strategic agents in all 22 settings. The increase is largest where the greedy population completes the fewest papers: with long projects, the completion rate rises from $0.651$ to $0.836$ and $0.987$, and with large teams from $0.731$ to $0.827$ and $0.990$, while the utility premium at 50\% reaches $13.5\%$ and $12.1\%$, respectively. With short projects or small teams, the greedy population already completes $0.975$ and $0.936$ of its papers, and the premium is about $1\%$. The network parameters (density, initial weights, topology, and exploration) and the spillover decay $\alpha$ barely change the completion rate of the greedy population ($0.872$--$0.878$). Among the retrained policies, discounting has the clearest effect. Impatient agents ($\rho = 0.05$) raise $763$ ultimatums per run at 50\% strategic agents, compared with $64$ under the default discount rate, and terminate $454$ papers per run at 100\%, compared with $134$, so that the completion rate of the fully strategic population falls to $0.974$. A stronger base penalty ($\gamma$ high) or a lower discount rate ($\rho = 0.01$) leads strategic agents to accept almost all ultimatums of others ($0.98$ and $0.91$).}
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=\linewidth]{fig_sensitivity.png}
+    \caption{\review{One-at-a-time sensitivity analysis ($n = 1{,}000$, 5 runs per setting). Left: completion rate at 0\%, 50\%, and 100\% strategic agents. Right: relative utility premium of strategic agents at 50\%. Error bars are 95\% confidence intervals; * marks settings for which the policy was retrained.}}
+    \label{fig:sensitivity}
+\end{figure}
+
+\review{Under stronger reputational spillover, the utility premium of strategic agents increases with the strength of the spillover (Appendix, Table~\ref{tab:spillover} and Figure~\ref{fig:spillover}): at 10\% strategic agents, it is $5.7\%$ under the default parameters, $7.6\%$ with $\theta = 2$, $8.7\%$ with long-range spillover ($\alpha = 0.25$), and $11.0\%$--$11.9\%$ with $\theta = 5$. In the model, the damage reaches researchers who are only indirectly connected to the team through their direct ties with the terminating author, and it decays with their distance $\ell_G$ to the team as $e^{-\alpha \ell_G}$; a smaller $\alpha$ therefore extends the damage to researchers farther from the team. In all settings, the completion rate of the fully strategic population is $1.000$. Strategic agents trained with $\theta = 2$ or $\alpha = 0.25$ raise no ultimatums. With $\theta = 5$, they raise some ($3{,}475$ and $1{,}305$ per run at 50\% in the two training runs) while accepting $0.88$ and $0.90$ of the ultimatums of others, and fewer than $8$ of them per run terminate a paper.}
+
+\review{Table~\ref{tab:variants} shows that the main outcomes do not depend on the rules for network construction. With cross-component exploration, the final network has a single component, but the completion rates at 0\%, 50\%, and 100\% strategic agents are unchanged ($0.873$, $0.935$, and $0.993$); the same holds for the maximum-product path and for the log-normal topology, although the latter ends with about $200$ components. Under the two-key-roles regime, the greedy population completes fewer papers ($0.810$), and the completion rate rises to $0.921$ at 50\% and $1.000$ at 100\% strategic agents; the mixed population lies in between. In the mixed population, $70\%$ of the papers are written by teams that combine the two credit types, and these teams complete fewer papers than teams of a single type ($0.805$, compared with $0.924$--$0.936$ at 0\% strategic agents; Appendix, Table~\ref{tab:credit_types}). Researchers who value only the two key roles raise ultimatums at a similar rate ($0.27$ versus $0.28$ per paper participated), but their ultimatums terminate the paper more often ($21\%$ versus $13\%$). Since larger teams are more likely to combine both types, these comparisons are not controlled for team size.}
+
+\begin{table}[!ht]
+\centering
+\caption{\review{Main outcomes under alternative network-construction rules and authorship-credit regimes (means with 95\% confidence intervals over 10 runs). Completion at 0\%, 50\%, and 100\% strategic agents; relative utility premium at 50\%; number of connected components and size of the giant component of the final network at 0\%.}}
+\label{tab:variants}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l|ccc|c|cc}
+\hline
+\textbf{Variant} & Compl.\ 0\% & Compl.\ 50\% & Compl.\ 100\% & Rel.\,\% (50\%) & Components & Giant \\
+\hline
+Baseline (first run) & 0.873 {\tiny $\pm$0.001} & 0.936 {\tiny $\pm$0.001} & 0.993 {\tiny $\pm$0.000} & 4.2 {\tiny $\pm$0.7} & 65 & 9{,}936 \\
+Cross-component, $\epsilon_{\text{cross}}=0.001$ & 0.873 {\tiny $\pm$0.001} & 0.935 {\tiny $\pm$0.000} & 0.993 {\tiny $\pm$0.000} & 3.8 {\tiny $\pm$0.6} & 1 & 10{,}000 \\
+Cross-component, $\epsilon_{\text{cross}}=0.01$ & 0.873 {\tiny $\pm$0.001} & 0.935 {\tiny $\pm$0.001} & 0.993 {\tiny $\pm$0.000} & 3.9 {\tiny $\pm$0.7} & 1 & 10{,}000 \\
+Maximum-product path & 0.873 {\tiny $\pm$0.001} & 0.936 {\tiny $\pm$0.001} & 0.993 {\tiny $\pm$0.000} & 4.4 {\tiny $\pm$0.6} & 63 & 9{,}938 \\
+Log-normal topology & 0.873 {\tiny $\pm$0.001} & 0.935 {\tiny $\pm$0.001} & 0.993 {\tiny $\pm$0.000} & 5.3 {\tiny $\pm$0.9} & 200 & 9{,}796 \\
+Two key roles & 0.810 {\tiny $\pm$0.001} & 0.921 {\tiny $\pm$0.001} & 1.000 {\tiny $\pm$0.000} & 4.9 {\tiny $\pm$0.7} & 111 & 9{,}889 \\
+Mixed credit preferences & 0.842 {\tiny $\pm$0.001} & 0.922 {\tiny $\pm$0.001} & 0.993 {\tiny $\pm$0.000} & 4.9 {\tiny $\pm$0.6} & 82 & 9{,}919 \\
+\hline
+\end{tabular}%
+}
+\end{table}
 
 \section{Discussion}
 \label{sec:discussion}
@@ -683,65 +755,49 @@ It is worth noting that the training procedure did not employ any form of oppone
 
 \begin{table}[H]
 \centering
-\caption{Utility distribution statistics for strategic and greedy agents across 
-all population compositions. $\mu_{\text{Strat}}$ ($\sigma_{\text{Strat}}$) and 
-$\mu_{\text{Greedy}}$ ($\sigma_{\text{Greedy}}$) denote the mean and standard 
-deviation of cumulative utilities for each subpopulation. \textit{Advantage}: 
-absolute utility premium of strategic over greedy agents 
-($\mu_{\text{Strat}} - \mu_{\text{Greedy}}$). \textit{Rel.\,\%}: corresponding 
-relative premium as a percentage of the greedy mean. Dashes indicate subpopulations 
-absent from a given configuration (0\% and 100\% strategic).}
+\caption{\review{Utility distribution statistics by agent type and population composition (means over 30 runs; 10 runs at 0\%). $\mu$ ($\sigma$): mean and within-run standard deviation of cumulative utility. \textit{Advantage}: $\mu_{\text{Strat}} - \mu_{\text{Greedy}}$; \textit{Rel.\,\%}: advantage as a percentage of the greedy mean, with 95\% confidence intervals. P10, P50, P90: percentiles of cumulative utility over all agents.}}
 \label{tab:mixed_results}
-\begin{tabular}{ccccccc}
-\hline \hline
-\textbf{Strategic \%} & \textbf{$\mu_{\text{Strat}}$} & \textbf{$\sigma_{\text{Strat}}$} & \textbf{$\mu_{\text{Greedy}}$} & \textbf{$\sigma_{\text{Greedy}}$} & \textbf{Advantage} & \textbf{Rel. \%} \\
-\hline \hline
-0   & ---      & ---      & 27{,}396 & 10{,}841 & ---    & ---  \\
-10  & 35{,}010 & 13{,}215 & 26{,}765 & 10{,}875 & 8{,}246  & 30.8 \\
-20  & 33{,}455 & 12{,}280 & 26{,}457 & 10{,}840 & 6{,}998  & 26.5 \\
-30  & 33{,}204 & 12{,}565 & 26{,}296 & 10{,}797 & 6{,}908  & 26.3 \\
-40  & 32{,}241 & 12{,}035 & 26{,}123 & 10{,}857 & 6{,}118  & 23.4 \\
-50  & 32{,}142 & 12{,}320 & 25{,}786 & 10{,}938 & 6{,}356  & 24.6 \\
-60  & 31{,}691 & 11{,}946 & 25{,}663 & 10{,}638 & 6{,}028  & 23.5 \\
-70  & 31{,}499 & 12{,}131 & 25{,}765 & 10{,}641 & 5{,}734  & 22.3 \\
-80  & 31{,}211 & 11{,}714 & 25{,}858 & 10{,}749 & 5{,}353  & 20.7 \\
-90  & 30{,}974 & 11{,}917 & 25{,}370 & 10{,}754 & 5{,}604  & 22.1 \\
-100 & 30{,}759 & 11{,}875 & ---      & ---      & ---    & ---  \\
-\hline \hline
-\end{tabular}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{c|cc|cc|ccc|ccc}
+\hline
+\textbf{Strat.\%} & $\mu_{\text{Strat}}$ ($\sigma$) & $\mu_{\text{Greedy}}$ ($\sigma$) & Advantage & Rel.\% & Gini All & Gini Strat. & Gini Greedy & P10 & P50 & P90 \\
+\hline
+0 & --- & 14{,}308 (5{,}268) & --- & --- & 0.201 & --- & 0.201 & 8{,}634 & 13{,}340 & 21{,}431 \\
+10 & 15{,}213 (5{,}797) & 14{,}389 (5{,}322) & 824 {\tiny $\pm$69} & 5.7 {\tiny $\pm$0.5} & 0.202 & 0.208 & 0.202 & 8{,}707 & 13{,}458 & 21{,}779 \\
+20 & 15{,}232 (5{,}865) & 14{,}419 (5{,}337) & 812 {\tiny $\pm$60} & 5.6 {\tiny $\pm$0.4} & 0.204 & 0.211 & 0.202 & 8{,}710 & 13{,}533 & 22{,}035 \\
+30 & 15{,}246 (5{,}878) & 14{,}481 (5{,}395) & 765 {\tiny $\pm$31} & 5.3 {\tiny $\pm$0.2} & 0.206 & 0.211 & 0.203 & 8{,}723 & 13{,}639 & 22{,}334 \\
+40 & 15{,}234 (5{,}936) & 14{,}556 (5{,}452) & 678 {\tiny $\pm$31} & 4.7 {\tiny $\pm$0.2} & 0.208 & 0.213 & 0.204 & 8{,}735 & 13{,}710 & 22{,}580 \\
+50 & 15{,}217 (5{,}939) & 14{,}655 (5{,}521) & 561 {\tiny $\pm$45} & 3.8 {\tiny $\pm$0.3} & 0.210 & 0.213 & 0.206 & 8{,}741 & 13{,}810 & 22{,}825 \\
+60 & 15{,}232 (5{,}979) & 14{,}754 (5{,}580) & 478 {\tiny $\pm$61} & 3.2 {\tiny $\pm$0.4} & 0.212 & 0.215 & 0.206 & 8{,}742 & 13{,}875 & 23{,}060 \\
+70 & 15{,}260 (6{,}033) & 14{,}872 (5{,}619) & 388 {\tiny $\pm$51} & 2.6 {\tiny $\pm$0.3} & 0.214 & 0.216 & 0.206 & 8{,}747 & 13{,}947 & 23{,}304 \\
+80 & 15{,}286 (6{,}092) & 15{,}045 (5{,}702) & 241 {\tiny $\pm$72} & 1.6 {\tiny $\pm$0.5} & 0.216 & 0.218 & 0.207 & 8{,}725 & 14{,}015 & 23{,}543 \\
+90 & 15{,}332 (6{,}153) & 15{,}141 (5{,}793) & 191 {\tiny $\pm$114} & 1.3 {\tiny $\pm$0.8} & 0.219 & 0.220 & 0.208 & 8{,}715 & 14{,}036 & 23{,}782 \\
+100 & 15{,}377 (6{,}210) & --- & --- & --- & 0.221 & 0.221 & --- & 8{,}676 & 14{,}075 & 24{,}019 \\
+\hline
+\end{tabular}%
+}
 \end{table}
 
 \begin{table}[H]
 \centering
-\caption{Ultimatum dynamics by agent type and population composition. \textit{Init.\ rate}: mean ultimatums raised per paper participated, per agent. \textit{Pr(Acc/Wd/Term)}: probability of acceptance, withdrawal, or termination conditional on initiator type. \textit{Resp.\ accept}: fraction of ``yes'' votes when an agent of this type is a responder. \textit{Restraint}: among failed ultimatums (not accepted), the fraction that ended in voluntary withdrawal rather than paper destruction. \textit{Destr.\ rate}: fraction of all ultimatums by this type that resulted in paper destruction.}
+\caption{\review{Ultimatum dynamics by agent type and population composition (means over 30 runs). $P(\text{raise})$: probability that a strategic agent raises an ultimatum when the decision is available. \textit{Init.\ rate}: ultimatums raised per paper participated, averaged over agents. \textit{Outcome}: shares of accepted, withdrawn, and terminated ultimatums by initiator type. \textit{Resp.\ accept}: share of acceptances when an agent of this type responds to an ultimatum. \textit{Raised (S)}: number of ultimatums raised by strategic agents per run.}}
 \label{tab:ultimatum_dynamics}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{c|cc|ccc|ccc|cc|cc|cc}
+\begin{tabular}{c|c|cc|ccc|ccc|cc|c}
 \hline
- & \multicolumn{2}{c|}{\textbf{Init.\ Rate}} 
- & \multicolumn{3}{c|}{\textbf{Outcome (Strat.\ Init.)}} 
- & \multicolumn{3}{c|}{\textbf{Outcome (Greedy Init.)}} 
- & \multicolumn{2}{c|}{\textbf{Resp.\ Accept}} 
- & \multicolumn{2}{c|}{\textbf{Restraint}} 
- & \multicolumn{2}{c}{\textbf{Destr.\ Rate}} \\
-\textbf{Strat.\%} 
- & S & G 
- & Acc & Wd & Term 
- & Acc & Wd & Term 
- & S & G 
- & S & G 
- & S & G \\
+ & & \multicolumn{2}{c|}{\textbf{Init.\ Rate}} & \multicolumn{3}{c|}{\textbf{Outcome (Strat.\ Init.)}} & \multicolumn{3}{c|}{\textbf{Outcome (Greedy Init.)}} & \multicolumn{2}{c|}{\textbf{Resp.\ Accept}} & \\
+\textbf{Strat.\%} & $P(\text{raise})$ & S & G & Acc & Wd & Term & Acc & Wd & Term & S & G & Raised (S) \\
 \hline
-10 & 0.292 & 0.296 & 0.39 & 0.61 & 0.00 & 0.42 & 0.46 & 0.13 & 0.51 & 0.73 & 1.00 & 0.78 & 0.00 & 0.13 \\
-20 & 0.299 & 0.296 & 0.36 & 0.64 & 0.00 & 0.39 & 0.48 & 0.13 & 0.54 & 0.72 & 1.00 & 0.79 & 0.00 & 0.13 \\
-30 & 0.306 & 0.297 & 0.34 & 0.66 & 0.00 & 0.38 & 0.49 & 0.13 & 0.55 & 0.71 & 1.00 & 0.79 & 0.00 & 0.13 \\
-40 & 0.309 & 0.300 & 0.32 & 0.68 & 0.00 & 0.37 & 0.50 & 0.14 & 0.56 & 0.70 & 1.00 & 0.79 & 0.00 & 0.14 \\
-50 & 0.309 & 0.303 & 0.32 & 0.68 & 0.00 & 0.36 & 0.50 & 0.14 & 0.57 & 0.69 & 1.00 & 0.79 & 0.00 & 0.14 \\
-60 & 0.310 & 0.301 & 0.32 & 0.68 & 0.00 & 0.37 & 0.49 & 0.14 & 0.59 & 0.68 & 1.00 & 0.78 & 0.00 & 0.14 \\
-70 & 0.312 & 0.302 & 0.32 & 0.68 & 0.00 & 0.36 & 0.50 & 0.14 & 0.59 & 0.67 & 1.00 & 0.79 & 0.00 & 0.14 \\
-80 & 0.311 & 0.306 & 0.32 & 0.68 & 0.00 & 0.37 & 0.50 & 0.13 & 0.60 & 0.67 & 1.00 & 0.80 & 0.00 & 0.13 \\
-90 & 0.315 & 0.308 & 0.32 & 0.68 & 0.00 & 0.37 & 0.50 & 0.13 & 0.60 & 0.67 & 1.00 & 0.80 & 0.00 & 0.13 \\
-100 & 0.314 & 0.000 & 0.32 & 0.68 & 0.00 & 0.00 & 0.00 & 0.00 & 0.60 & 0.00 & 1.00 & 0.00 & 0.00 & 0.00 \\
+10 & 0.00 & 0.00 & 0.29 & 0.56 & 0.20 & 0.24 & 0.44 & 0.43 & 0.13 & 0.68 & 0.73 & 26 \\
+20 & 0.00 & 0.00 & 0.29 & 0.43 & 0.34 & 0.22 & 0.43 & 0.44 & 0.13 & 0.69 & 0.72 & 70 \\
+30 & 0.00 & 0.00 & 0.29 & 0.50 & 0.24 & 0.26 & 0.42 & 0.45 & 0.13 & 0.69 & 0.71 & 111 \\
+40 & 0.00 & 0.00 & 0.29 & 0.46 & 0.28 & 0.26 & 0.41 & 0.46 & 0.13 & 0.70 & 0.70 & 172 \\
+50 & 0.00 & 0.00 & 0.30 & 0.42 & 0.38 & 0.20 & 0.42 & 0.46 & 0.13 & 0.71 & 0.70 & 247 \\
+60 & 0.00 & 0.00 & 0.30 & 0.43 & 0.39 & 0.18 & 0.42 & 0.46 & 0.12 & 0.72 & 0.69 & 363 \\
+70 & 0.00 & 0.00 & 0.30 & 0.35 & 0.42 & 0.24 & 0.43 & 0.45 & 0.12 & 0.73 & 0.68 & 503 \\
+80 & 0.01 & 0.00 & 0.30 & 0.41 & 0.41 & 0.17 & 0.44 & 0.44 & 0.12 & 0.73 & 0.67 & 766 \\
+90 & 0.01 & 0.00 & 0.31 & 0.42 & 0.43 & 0.16 & 0.46 & 0.43 & 0.11 & 0.73 & 0.66 & 1{,}114 \\
+100 & 0.01 & 0.00 & -- & 0.27 & 0.55 & 0.18 & -- & -- & -- & 0.44 & -- & 1{,}674 \\
 \hline
 \end{tabular}%
 }
@@ -749,27 +805,158 @@ absent from a given configuration (0\% and 100\% strategic).}
 
 \begin{table}[ht!]
 \centering
-\caption{Productivity distribution statistics (Lotka-style analysis). For each population composition, we report the mean number of completed papers per active author, the power-law tail exponent $\hat{\alpha}$ and its $R^2$, the lognormal fit parameters $\hat{\mu}$ and $\hat{\sigma}$ with $R^2$, and the share of total production attributable to the top 10\% most productive authors. Power-law exponents are estimated via OLS on the log--log CCDF; lognormal parameters via MLE.}
+\caption{\review{Productivity distribution statistics (completed papers per author, pooled over 30 runs; 10 runs at 0\%). $\bar{x}$: mean. $\hat{\alpha}$: exponent of a discrete power law fitted by maximum likelihood to the tail $x \ge x_{\min}$, with $x_{\min}$ selected by the Kolmogorov--Smirnov statistic; $n_{\text{tail}}$: number of authors in the tail. $R$: normalized log-likelihood ratio of the power law against the log-normal (LN) and exponential (Exp) distributions, with its $p$-value; $R<0$ favours the alternative \cite{clauset2009power}. Top10\%: share of production of the top 10\% authors.}}
 \label{tab:lotka_stats}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{c|cccc|cccc|cccc}
+\begin{tabular}{cc|ccccccc}
 \hline
- & \multicolumn{4}{c|}{\textbf{All Agents}} & \multicolumn{4}{c|}{\textbf{Strategic}} & \multicolumn{4}{c}{\textbf{Greedy}} \\
-\textbf{Strat.\%} & $\bar{x}$ & $\hat{\alpha}$ (PL) & $\hat{\mu},\hat{\sigma}$ (LN) & Top10\% & $\bar{x}$ & $\hat{\alpha}$ & $\hat{\mu},\hat{\sigma}$ & Top10\% & $\bar{x}$ & $\hat{\alpha}$ & $\hat{\mu},\hat{\sigma}$ & Top10\% \\
+\textbf{Strat.\%} & \textbf{Type} & $\bar{x}$ & $\hat{\alpha}$ ($\pm$SE) & $x_{\min}$ & $n_{\text{tail}}$ & $R$ vs LN ($p$) & $R$ vs Exp ($p$) & Top10\% \\
 \hline
-10 & 47.3 & 9.32 (0.98) & 3.79,0.43 (0.77) & 16.3\% & 62.0 & 9.17 (0.95) & 4.09,0.29 (0.97) & 15.3\% & 45.7 & 9.67 (0.98) & 3.76,0.43 (0.73) & 15.9\% \\
-20 & 47.9 & 9.51 (0.99) & 3.80,0.43 (0.76) & 16.2\% & 59.5 & 10.01 (0.98) & 4.05,0.27 (1.00) & 15.2\% & 45.0 & 9.14 (1.00) & 3.74,0.44 (0.71) & 15.7\% \\
-30 & 49.0 & 9.64 (0.98) & 3.83,0.39 (0.84) & 16.1\% & 59.5 & 10.21 (0.99) & 4.06,0.24 (0.99) & 15.0\% & 44.4 & 9.50 (0.99) & 3.74,0.40 (0.76) & 15.3\% \\
-40 & 49.6 & 10.32 (0.98) & 3.85,0.37 (0.82) & 15.8\% & 58.1 & 11.12 (0.99) & 4.03,0.25 (1.00) & 14.7\% & 44.0 & 9.78 (0.98) & 3.73,0.39 (0.76) & 15.3\% \\
-50 & 50.6 & 10.47 (0.98) & 3.87,0.36 (0.84) & 15.6\% & 57.5 & 11.48 (0.99) & 4.03,0.22 (0.98) & 14.7\% & 43.7 & 9.50 (0.99) & 3.72,0.40 (0.75) & 15.2\% \\
-60 & 51.1 & 10.68 (0.95) & 3.89,0.33 (0.84) & 15.2\% & 56.5 & 12.52 (0.97) & 4.01,0.22 (0.99) & 14.5\% & 43.1 & 10.21 (0.98) & 3.71,0.39 (0.70) & 14.8\% \\
-70 & 52.3 & 11.08 (0.97) & 3.92,0.28 (0.94) & 14.9\% & 56.2 & 12.39 (0.98) & 4.01,0.21 (0.98) & 14.3\% & 43.3 & 10.26 (0.99) & 3.73,0.33 (0.83) & 14.6\% \\
-80 & 53.2 & 11.56 (0.98) & 3.95,0.25 (0.97) & 14.6\% & 55.6 & 12.81 (0.99) & 4.00,0.20 (0.97) & 14.2\% & 43.9 & 9.32 (0.99) & 3.74,0.33 (0.86) & 14.6\% \\
-90 & 54.0 & 11.17 (0.99) & 3.96,0.23 (0.99) & 14.4\% & 55.2 & 11.88 (1.00) & 3.99,0.20 (0.90) & 14.2\% & 43.6 & 9.39 (0.98) & 3.73,0.32 (0.86) & 14.5\% \\
-100 & 54.8 & 10.90 (0.98) & 3.98,0.20 (0.75) & 14.1\% & 54.8 & 10.90 (0.98) & 3.98,0.20 (0.75) & 14.1\% & --- & --- & --- & --- \\
+0 & greedy & 48.8 & 8.46 ($\pm$0.06) & 59 & 17{,}699 & -5.05 (0.000) & -5.96 (0.000) & 14.8\% \\
+10 & strategic & 54.8 & 8.46 ($\pm$0.09) & 64 & 6{,}413 & -2.51 (0.012) & -2.54 (0.011) & 14.6\% \\
+10 & greedy & 48.9 & 8.56 ($\pm$0.03) & 58 & 52{,}690 & -26.54 (0.000) & -38.73 (0.000) & 14.7\% \\
+20 & strategic & 54.8 & 8.26 ($\pm$0.06) & 63 & 13{,}770 & -12.66 (0.000) & -18.90 (0.000) & 14.6\% \\
+20 & greedy & 48.9 & 8.78 ($\pm$0.04) & 58 & 45{,}807 & 12.14 (0.000) & 23.00 (0.000) & 14.5\% \\
+30 & strategic & 54.7 & 8.49 ($\pm$0.05) & 63 & 20{,}407 & -10.32 (0.000) & -14.17 (0.000) & 14.5\% \\
+30 & greedy & 49.0 & 8.75 ($\pm$0.04) & 57 & 44{,}191 & -18.00 (0.000) & -25.87 (0.000) & 14.4\% \\
+40 & strategic & 54.6 & 8.21 ($\pm$0.04) & 61 & 32{,}049 & -21.67 (0.000) & -33.86 (0.000) & 14.4\% \\
+40 & greedy & 49.1 & 8.47 ($\pm$0.03) & 55 & 47{,}342 & -22.56 (0.000) & -33.49 (0.000) & 14.3\% \\
+50 & strategic & 54.6 & 8.56 ($\pm$0.04) & 62 & 35{,}908 & -6.17 (0.000) & -5.47 (0.000) & 14.4\% \\
+50 & greedy & 49.2 & 8.58 ($\pm$0.04) & 55 & 39{,}536 & -17.56 (0.000) & -25.69 (0.000) & 14.2\% \\
+60 & strategic & 54.5 & 8.74 ($\pm$0.04) & 62 & 42{,}474 & 5.03 (0.000) & 16.81 (0.000) & 14.3\% \\
+60 & greedy & 49.5 & 8.63 ($\pm$0.04) & 55 & 32{,}265 & -14.67 (0.000) & -21.00 (0.000) & 14.2\% \\
+70 & strategic & 54.5 & 8.41 ($\pm$0.03) & 60 & 59{,}614 & -33.37 (0.000) & -53.62 (0.000) & 14.2\% \\
+70 & greedy & 49.8 & 8.67 ($\pm$0.05) & 55 & 24{,}875 & -11.34 (0.000) & -15.59 (0.000) & 14.1\% \\
+80 & strategic & 54.5 & 8.70 ($\pm$0.03) & 61 & 61{,}644 & -9.98 (0.000) & -9.09 (0.000) & 14.2\% \\
+80 & greedy & 50.2 & 8.73 ($\pm$0.06) & 55 & 17{,}366 & -8.86 (0.000) & -11.96 (0.000) & 14.0\% \\
+90 & strategic & 54.6 & 8.70 ($\pm$0.03) & 61 & 69{,}112 & -11.21 (0.000) & -11.56 (0.000) & 14.1\% \\
+90 & greedy & 50.9 & 8.56 ($\pm$0.08) & 55 & 9{,}324 & -8.86 (0.000) & -13.21 (0.000) & 14.0\% \\
+100 & strategic & 54.7 & 8.49 ($\pm$0.03) & 60 & 85{,}912 & -23.77 (0.000) & -33.76 (0.000) & 14.1\% \\
 \hline
 \end{tabular}%
 }
+\end{table}
+
+
+\subsection*{\review{Supplementary results}}
+\begin{table}[!ht]
+\centering
+\caption{\review{One-at-a-time sensitivity analysis ($n=1{,}000$; means with 95\% confidence intervals over 5 runs). Completion rate at 0\%, 50\%, and 100\% strategic agents; relative utility premium, ultimatums raised by strategic agents, and their acceptance rate as responders at 50\%; papers terminated by strategic agents at 100\%. $^\dagger$: policy retrained under the setting.}}
+\label{tab:sensitivity}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l|ccc|cccc}
+\hline
+\textbf{Setting} & Compl.\ 0\% & Compl.\ 50\% & Compl.\ 100\% & Rel.\,\% (50\%) & Raised (S) & Resp.\ accept (S) & Destr.\ (S, 100\%) \\
+\hline
+Baseline & 0.875 {\tiny $\pm$0.007} & 0.937 {\tiny $\pm$0.002} & 0.992 {\tiny $\pm$0.001} & 3.8 {\tiny $\pm$4.2} & 64 & 0.63 & 134 \\
+$\gamma$ low$^\dagger$ & 0.874 {\tiny $\pm$0.006} & 0.943 {\tiny $\pm$0.002} & 1.000 {\tiny $\pm$0.000} & 5.0 {\tiny $\pm$3.6} & 0 & 0.74 & 0 \\
+$\gamma$ high$^\dagger$ & 0.875 {\tiny $\pm$0.005} & 0.954 {\tiny $\pm$0.002} & 1.000 {\tiny $\pm$0.000} & 4.4 {\tiny $\pm$3.0} & 258 & 0.98 & 1 \\
+$\theta$ low$^\dagger$ & 0.875 {\tiny $\pm$0.006} & 0.933 {\tiny $\pm$0.001} & 1.000 {\tiny $\pm$0.000} & 6.0 {\tiny $\pm$1.3} & 2 & 0.43 & 0 \\
+$\theta$ high$^\dagger$ & 0.874 {\tiny $\pm$0.005} & 0.940 {\tiny $\pm$0.002} & 1.000 {\tiny $\pm$0.000} & 5.4 {\tiny $\pm$3.2} & 0 & 0.63 & 0 \\
+$\alpha$ low & 0.874 {\tiny $\pm$0.005} & 0.938 {\tiny $\pm$0.002} & 0.993 {\tiny $\pm$0.001} & 7.0 {\tiny $\pm$1.2} & 61 & 0.63 & 118 \\
+$\alpha$ high & 0.873 {\tiny $\pm$0.005} & 0.935 {\tiny $\pm$0.003} & 0.993 {\tiny $\pm$0.001} & 5.1 {\tiny $\pm$3.5} & 70 & 0.63 & 121 \\
+$\rho=0.01^\dagger$ & 0.875 {\tiny $\pm$0.007} & 0.949 {\tiny $\pm$0.002} & 1.000 {\tiny $\pm$0.000} & 1.7 {\tiny $\pm$2.1} & 81 & 0.91 & 1 \\
+$\rho=0.05^\dagger$ & 0.875 {\tiny $\pm$0.007} & 0.928 {\tiny $\pm$0.003} & 0.974 {\tiny $\pm$0.002} & 6.2 {\tiny $\pm$3.7} & 763 & 0.62 & 454 \\
+Density low & 0.877 {\tiny $\pm$0.003} & 0.941 {\tiny $\pm$0.005} & 0.996 {\tiny $\pm$0.001} & 6.3 {\tiny $\pm$6.4} & 49 & 0.72 & 69 \\
+Density high & 0.876 {\tiny $\pm$0.005} & 0.929 {\tiny $\pm$0.005} & 0.989 {\tiny $\pm$0.002} & 5.0 {\tiny $\pm$1.3} & 147 & 0.50 & 186 \\
+Exploration low & 0.874 {\tiny $\pm$0.007} & 0.939 {\tiny $\pm$0.002} & 0.993 {\tiny $\pm$0.001} & 4.4 {\tiny $\pm$2.3} & 58 & 0.65 & 121 \\
+Exploration high & 0.874 {\tiny $\pm$0.005} & 0.932 {\tiny $\pm$0.001} & 0.992 {\tiny $\pm$0.001} & 3.5 {\tiny $\pm$2.1} & 134 & 0.54 & 130 \\
+Duration short & 0.975 {\tiny $\pm$0.001} & 0.986 {\tiny $\pm$0.001} & 0.999 {\tiny $\pm$0.000} & 0.9 {\tiny $\pm$3.0} & 30 & 0.49 & 26 \\
+Duration long & 0.651 {\tiny $\pm$0.005} & 0.836 {\tiny $\pm$0.006} & 0.987 {\tiny $\pm$0.002} & 13.5 {\tiny $\pm$3.3} & 26 & 0.76 & 111 \\
+Team small & 0.936 {\tiny $\pm$0.004} & 0.981 {\tiny $\pm$0.001} & 1.000 {\tiny $\pm$0.000} & 1.0 {\tiny $\pm$1.2} & 1 & 0.99 & 0 \\
+Team large & 0.731 {\tiny $\pm$0.006} & 0.827 {\tiny $\pm$0.004} & 0.990 {\tiny $\pm$0.001} & 12.1 {\tiny $\pm$4.9} & 1{,}067 & 0.20 & 134 \\
+$\mu_w$ low & 0.878 {\tiny $\pm$0.005} & 0.938 {\tiny $\pm$0.003} & 0.995 {\tiny $\pm$0.001} & 5.6 {\tiny $\pm$3.4} & 43 & 0.67 & 93 \\
+$\mu_w$ high & 0.874 {\tiny $\pm$0.004} & 0.936 {\tiny $\pm$0.003} & 0.991 {\tiny $\pm$0.001} & 4.3 {\tiny $\pm$1.9} & 91 & 0.59 & 157 \\
+$\sigma_w$ low & 0.875 {\tiny $\pm$0.004} & 0.938 {\tiny $\pm$0.003} & 0.992 {\tiny $\pm$0.001} & 4.1 {\tiny $\pm$3.3} & 58 & 0.62 & 128 \\
+$\sigma_w$ high & 0.873 {\tiny $\pm$0.002} & 0.936 {\tiny $\pm$0.001} & 0.993 {\tiny $\pm$0.001} & 5.2 {\tiny $\pm$2.2} & 51 & 0.64 & 124 \\
+Log-normal topology & 0.872 {\tiny $\pm$0.005} & 0.935 {\tiny $\pm$0.002} & 0.994 {\tiny $\pm$0.001} & 5.9 {\tiny $\pm$5.0} & 78 & 0.61 & 108 \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[!ht]
+\centering
+\caption{\review{Policies retrained under stronger reputational spillover ($n=10{,}000$; means with 95\% confidence intervals over 10 runs, 30 for the baseline). Relative utility premium at 10\% and 50\% strategic agents, completion rate at 50\% and 100\%, and, at 50\%, ultimatums raised by strategic agents and their acceptance rate as responders.}}
+\label{tab:spillover}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l|cc|cc|cc}
+\hline
+\textbf{Training} & Rel.\,\% (10\%) & Rel.\,\% (50\%) & Compl.\ 50\% & Compl.\ 100\% & Raised (S) & Resp.\ accept (S) \\
+\hline
+Baseline (pooled) & 5.7 {\tiny $\pm$0.5} & 3.8 {\tiny $\pm$0.3} & 0.939 {\tiny $\pm$0.001} & 0.998 {\tiny $\pm$0.001} & 247 & 0.71 \\
+$\theta=2$ & 7.6 {\tiny $\pm$0.8} & 4.7 {\tiny $\pm$0.7} & 0.943 {\tiny $\pm$0.000} & 1.000 {\tiny $\pm$0.000} & 0 & 0.75 \\
+$\alpha=0.25$ & 8.7 {\tiny $\pm$0.7} & 8.2 {\tiny $\pm$0.7} & 0.932 {\tiny $\pm$0.001} & 1.000 {\tiny $\pm$0.000} & 0 & 0.42 \\
+$\theta=5$ (run 1) & 11.0 {\tiny $\pm$0.7} & 6.6 {\tiny $\pm$0.5} & 0.949 {\tiny $\pm$0.001} & 1.000 {\tiny $\pm$0.000} & 3{,}475 & 0.87 \\
+$\theta=5$ (run 2) & 11.9 {\tiny $\pm$0.9} & 6.8 {\tiny $\pm$0.6} & 0.951 {\tiny $\pm$0.001} & 1.000 {\tiny $\pm$0.000} & 1{,}305 & 0.90 \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=0.7\linewidth]{fig_spillover_premium.png}
+    \caption{\review{Relative utility premium of strategic agents under stronger reputational spillover, at 10\% and 50\% strategic agents (means with 95\% confidence intervals; Table~\ref{tab:spillover}).}}
+    \label{fig:spillover}
+\end{figure}
+
+\begin{table}[!ht]
+\centering
+\caption{\review{Basic statistics of the simulated friendship network under the pure greedy regime (means over 10 runs) and of empirical co-authorship networks \cite{newman2001structure}. Mean degree, global clustering coefficient, share of researchers in the giant component, and mean shortest-path length in the giant component.}}
+\label{tab:network}
+\begin{tabular}{l|cccc}
+\hline
+\textbf{Network} & Mean degree & Clustering & Giant component & Mean distance \\
+\hline
+Model, $t=0$ & 5.99 & 0.0006 & 99.8\% & -- \\
+Model, $t=T$ & 58.1 & 0.073 & 99.4\% & 2.73 \\
+\hline
+MEDLINE & 18.1 & 0.066 & 92.6\% & 4.6 \\
+Physics (arXiv) & 9.7 & 0.43 & 85.4\% & 5.9 \\
+High-energy physics (SPIRES) & 173 & 0.726 & 88.7\% & 4.0 \\
+Computer science (NCSTRL) & 3.59 & 0.496 & 57.2\% & 9.7 \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[!ht]
+\centering
+\caption{\review{Collaboration patterns within and across credit types in the mixed population, in which half of the researchers value only the two key roles (means with 95\% confidence intervals over 10 runs). Top: share of papers and completion rate by the credit types of the team. Bottom: ultimatums raised per paper participated, share of these ultimatums that terminated the paper, completed papers per author, and mean utility, by credit type.}}
+\label{tab:credit_types}
+\begin{tabular}{ll|cc}
+\hline
+\textbf{Strat.} & \textbf{Team} & Share of papers & Completion \\
+\hline
+0\% & Smooth only & 0.153 {\tiny $\pm$0.002} & 0.936 {\tiny $\pm$0.002} \\
+ & Mixed & 0.703 {\tiny $\pm$0.002} & 0.805 {\tiny $\pm$0.001} \\
+ & Two key roles only & 0.144 {\tiny $\pm$0.002} & 0.924 {\tiny $\pm$0.000} \\
+\hline
+50\% & Smooth only & 0.149 {\tiny $\pm$0.002} & 0.973 {\tiny $\pm$0.001} \\
+ & Mixed & 0.703 {\tiny $\pm$0.001} & 0.901 {\tiny $\pm$0.001} \\
+ & Two key roles only & 0.147 {\tiny $\pm$0.002} & 0.969 {\tiny $\pm$0.001} \\
+\hline
+100\% & Smooth only & 0.148 {\tiny $\pm$0.003} & 0.997 {\tiny $\pm$0.000} \\
+ & Mixed & 0.703 {\tiny $\pm$0.001} & 0.991 {\tiny $\pm$0.000} \\
+ & Two key roles only & 0.149 {\tiny $\pm$0.002} & 0.997 {\tiny $\pm$0.000} \\
+\hline
+\end{tabular}
+\vspace{2mm}
+
+\begin{tabular}{ll|cccc}
+\hline
+\textbf{Strat.} & \textbf{Credit type} & Ult./participation & Term.\ share & Papers/author & $\mu_U$ \\
+\hline
+0\% & Smooth & 0.282 {\tiny $\pm$0.001} & 0.132 {\tiny $\pm$0.001} & 48.8 {\tiny $\pm$0.2} & 14{,}314 {\tiny $\pm$75} \\
+ & Two key roles & 0.271 {\tiny $\pm$0.001} & 0.213 {\tiny $\pm$0.001} & 46.0 {\tiny $\pm$0.1} & 16{,}527 {\tiny $\pm$68} \\
+\hline
+50\% & Smooth & 0.142 {\tiny $\pm$0.002} & 0.134 {\tiny $\pm$0.002} & 51.6 {\tiny $\pm$0.1} & 14{,}936 {\tiny $\pm$60} \\
+ & Two key roles & 0.136 {\tiny $\pm$0.002} & 0.206 {\tiny $\pm$0.002} & 50.7 {\tiny $\pm$0.2} & 17{,}262 {\tiny $\pm$64} \\
+\hline
+100\% & Smooth & 0.009 {\tiny $\pm$0.000} & 0.233 {\tiny $\pm$0.006} & 54.5 {\tiny $\pm$0.1} & 15{,}390 {\tiny $\pm$66} \\
+ & Two key roles & 0.010 {\tiny $\pm$0.000} & 0.213 {\tiny $\pm$0.008} & 54.5 {\tiny $\pm$0.1} & 17{,}796 {\tiny $\pm$69} \\
+\hline
+\end{tabular}
 \end{table}
 
 \end{document}
