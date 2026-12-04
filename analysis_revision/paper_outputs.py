@@ -29,21 +29,57 @@ def t975(df):
     return float(t.ppf(0.975, df))
 
 
+N_TRAIN, N_SEEDS, B = 3, 10, 4000
+
+
+def _clean(x):
+    return None if x is None or (isinstance(x, float) and math.isnan(x)) else float(x)
+
+
+def _boot_means(vals, rng):
+    """Bootstrap distribution of the mean.
+    Pooled main evaluation (exactly 3 training runs x 10 seeds, in that order; see Store.main): two-stage
+    cluster bootstrap, resampling training runs and then seeds within each, so that the interval reflects the
+    variation between training runs. Otherwise: ordinary bootstrap over runs."""
+    if len(vals) == N_TRAIN * N_SEEDS:
+        blocks = [[x for x in vals[i * N_SEEDS:(i + 1) * N_SEEDS] if x is not None] for i in range(N_TRAIN)]
+        blocks = [np.array(b, float) for b in blocks if b]
+        k = len(blocks)
+        out = np.empty(B)
+        pick = rng.integers(0, k, size=(B, k))
+        for r in range(B):
+            parts = [blocks[j][rng.integers(0, len(blocks[j]), len(blocks[j]))] for j in pick[r]]
+            out[r] = np.concatenate(parts).mean()
+        return out
+    v = np.array([x for x in vals if x is not None], float)
+    return v[rng.integers(0, len(v), size=(B, len(v)))].mean(axis=1)
+
+
 def mci(vals):
-    v = np.array([x for x in vals if x is not None and not (isinstance(x, float) and math.isnan(x))], float)
+    """Mean and half-width of a 95% confidence interval.
+    Pooled main evaluation (30 values): percentile cluster bootstrap (see _boot_means).
+    Other groups (independent runs of one policy): t-interval."""
+    vals = [_clean(x) for x in vals]
+    v = np.array([x for x in vals if x is not None], float)
     if len(v) == 0:
         return float("nan"), float("nan"), 0
     if len(v) == 1:
         return float(v[0]), float("nan"), 1
+    if len(vals) == N_TRAIN * N_SEEDS:
+        bm = _boot_means(vals, np.random.default_rng(0))
+        lo, hi = np.percentile(bm, [2.5, 97.5])
+        return float(v.mean()), float(max(v.mean() - lo, hi - v.mean())), len(v)
     return float(v.mean()), float(t975(len(v) - 1) * v.std(ddof=1) / math.sqrt(len(v))), len(v)
 
 
 def diff_ci(a, b):
-    """Difference of means a-b with a Welch 95% CI."""
-    a = np.asarray(a, float); b = np.asarray(b, float)
-    va, vb = a.var(ddof=1) / len(a), b.var(ddof=1) / len(b)
-    df = (va + vb) ** 2 / (va ** 2 / (len(a) - 1) + vb ** 2 / (len(b) - 1)) if va + vb > 0 else len(a) + len(b) - 2
-    return float(a.mean() - b.mean()), float(t975(df) * math.sqrt(va + vb))
+    """Difference of means a-b with a 95% bootstrap CI (cluster bootstrap for the pooled 30-run groups)."""
+    a = [_clean(x) for x in a]; b = [_clean(x) for x in b]
+    rng = np.random.default_rng(0)
+    d = _boot_means(a, rng) - _boot_means(b, rng)
+    m = float(np.mean([x for x in a if x is not None]) - np.mean([x for x in b if x is not None]))
+    lo, hi = np.percentile(d, [2.5, 97.5])
+    return m, float(max(m - lo, hi - m))
 
 
 class Store:
@@ -132,7 +168,7 @@ def table_core(S, out, numbers):
     text = ("\\begin{table}[!ht]\n\\centering\n"
             "\\caption{System-level indicators of ultimatum behavior, paper throughput, utility, and inequality across "
             "population compositions. Values are means over 30 runs (10 runs at 0\\%) with 95\\% confidence "
-            "intervals in small font. Ultimatums per paper are divided by initiated papers; completion and "
+            "intervals in small font (two-stage bootstrap over training runs and evaluation seeds). Ultimatums per paper are divided by initiated papers; completion and "
             "destruction rates by papers that ended. \\textit{Rel.\\,\\%}: relative utility premium of strategic over "
             "greedy agents.}\n\\label{tab:core_outcomes}\n\\resizebox{\\textwidth}{!}{%\n"
             "\\begin{tabular}{c|cccc|cc|c|cc|c|c}\n\\hline\n"
@@ -196,7 +232,10 @@ def table_ultimatum_dynamics(S, out, numbers):
             cells += [c(lambda r, t=t: (r["types"][t]["init_rate_mean"] if r["types"][t]["init_rate_mean"] is not None
                                         else float("nan")), 3)]
         for t in ("strategic", "greedy"):
-            cells += [c(lambda r, t=t, o=o: outcome_share(r, t, o)) for o in ("accepted", "withdrawn", "terminated")]
+            # pooled over runs (sum of outcomes / sum of ultimatums): runs with few ultimatums are not over-weighted
+            tot = sum(sum(r["types"][t]["outcomes"].values()) for r in R)
+            cells += [f_num(sum(r["types"][t]["outcomes"].get(o, 0) for r in R) / tot, 2) if tot else "--"
+                      for o in ("accepted", "withdrawn", "terminated")]
         cells += [c(lambda r: resp_acc(r, "strategic")), c(lambda r: resp_acc(r, "greedy"))]
         raised = mci([r["metrics"]["raised_strategic"] for r in R])[0]
         cells += [f_num(raised, 0)]
@@ -205,7 +244,7 @@ def table_ultimatum_dynamics(S, out, numbers):
             "\\caption{Ultimatum dynamics by agent type and population composition (means over 30 runs). "
             "$P(\\text{raise})$: probability that a strategic agent raises an ultimatum when the decision is available. "
             "\\textit{Init.\\ rate}: ultimatums raised per paper participated, averaged over agents. "
-            "\\textit{Outcome}: shares of accepted, withdrawn, and terminated ultimatums by initiator type. "
+            "\\textit{Outcome}: shares of accepted, withdrawn, and terminated ultimatums by initiator type, pooled over all runs. "
             "\\textit{Resp.\\ accept}: share of acceptances when an agent of this type responds to an ultimatum. "
             "\\textit{Raised (S)}: number of ultimatums raised by strategic agents per run.}\n"
             "\\label{tab:ultimatum_dynamics}\n\\resizebox{\\textwidth}{!}{%\n"

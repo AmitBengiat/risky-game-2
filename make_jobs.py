@@ -43,7 +43,7 @@ def main(argv=None):
     R = a.root
     jobs = {k: [] for k in ("01_train", "02_no_drl", "03_checkpoints", "04_main_eval",
                             "05_ablation_eval", "06_sensitivity", "07_variants",
-                            "08a_spill_train", "08b_spill_eval")}
+                            "08a_spill_train", "08b_spill_eval", "09a_kappa_train", "09b_kappa_eval")}
 
     def sim(**kw):
         d = dict(base_sim); d.update(kw); return d
@@ -193,6 +193,16 @@ def main(argv=None):
             for f in (0.1, 0.5, 1.0):
                 jobs["08b_spill_eval"].append(ev("spillover", run, sim(n_agents=a.n_eval, **spill[name]), f, "drl", s,
                                                  checkpoint=final(run), detailed=True))
+
+    # ---------------- 9. no withdrawal penalty in the reward (kappa_withdraw = 0; R1#4, R2#9) ------
+    # The network effect of a withdrawal (delta_withdraw on the ties) is unchanged; only the reward term is removed.
+    jobs["09a_kappa_train"].append({"train": True, "sim": sim(n_agents=a.n_small),
+                                    "train_cfg": tr(seed=1, delta_withdraw=0.0),
+                                    "out_dir": os.path.join(R, "train", "abl_kappa0_s1")})
+    for s in EVAL_SEEDS:
+        for f in (0.1, 0.5, 1.0):
+            jobs["09b_kappa_eval"].append(ev("ablations", "abl_kappa0_s1", big, f, "drl", s,
+                                             checkpoint=final("abl_kappa0_s1")))
 
     os.makedirs(os.path.join(R, "jobs"), exist_ok=True)
     for name, lst in jobs.items():
