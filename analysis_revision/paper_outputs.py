@@ -741,12 +741,12 @@ def fig2(S, out, numbers):
     # (c) clustering solid; components (right axis) dashed with light-gray CI band; legend lower middle
     fig, ax = plt.subplots(figsize=(8.5, 2.429))
     band(ax, x, A("clustering"), "black", "Clustering coefficient $C(t)$", ls="-")
-    ax.set_xlabel("Simulation Step"); ax.set_ylabel("Clustering Coefficient"); ax.set_xlim(0, x.max())
+    ax.set_xlabel("Simulation Step"); ax.set_ylabel("Clustering coeff."); ax.set_xlim(0, x.max())
     ax2 = ax.twinx()
     band(ax2, x, A("n_components"), "black", "Connected components (right axis)", ls="--")
-    ax2.set_ylabel("Connected Components")
+    ax2.set_ylabel("Components")
     h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
-    ax.legend(h1 + h2, l1 + l2, loc="lower center", bbox_to_anchor=(800 / x.max(), 0.04), ncol=2)
+    ax.legend(h1 + h2, l1 + l2, loc="lower right", bbox_to_anchor=(0.97, 0.03), ncol=1)
     finish(ax); secondary(ax2)
     fig.savefig(os.path.join(d, "fig2c_network.png")); plt.close(fig)
 
