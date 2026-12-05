@@ -48,24 +48,26 @@ def stats(counts):
 n_nom, m_nom, v_nom = stats(c_nom)
 n_ln, m_ln, v_ln = stats(c_ln)
 
-fig, ax = plt.subplots(figsize=(6.4, 3.9), dpi=300)
+plt.rcParams.update({"axes.labelsize": 14, "axes.labelweight": "bold", "xtick.labelsize": 12,
+                     "ytick.labelsize": 12, "legend.fontsize": 12})
+fig, ax = plt.subplots(figsize=(10.5, 6.4), dpi=300)
 
 # Poisson(2 lambda) reference, drawn first so that the data stay on top
 mu = 2.0 * lam
 kmax = max(d for d, c in zip(deg, c_nom) if c > 0) + 6
 ks = list(range(0, kmax + 1))
 pois = [math.exp(-mu + k * math.log(mu) - math.lgamma(k + 1)) for k in ks]
-ax.plot(ks, pois, color="0.25", lw=1.3, ls="--", zorder=2,
+ax.plot(ks, pois, color="black", lw=2, ls="--", zorder=2,
         label=r"$\mathrm{Pois}(2\lambda_{\mathrm{friendship}})$")
 
 x_ln = [d for d, c in zip(deg, c_ln) if c > 0]
 y_ln = [c / n_ln for c in c_ln if c > 0]
-ax.plot(x_ln, y_ln, ls="none", marker="s", ms=3.4, mfc="none", mec="#d62728", mew=0.9, zorder=3,
+ax.plot(x_ln, y_ln, ls="none", marker="s", ms=6, mfc="none", mec="black", mew=1.3, zorder=3,
         label=f"Log-normal configuration model (mean {m_ln:.2f}, variance {v_ln:.2f})")
 
 x_nom = [d for d, c in zip(deg, c_nom) if c > 0]
 y_nom = [c / n_nom for c in c_nom if c > 0]
-ax.plot(x_nom, y_nom, ls="none", marker="o", ms=4.2, color="#1f77b4", zorder=4,
+ax.plot(x_nom, y_nom, ls="none", marker="o", ms=5, color="black", zorder=4,
         label=f"Nomination construction (mean {m_nom:.2f}, variance {v_nom:.2f})")
 
 ax.set_yscale("log")
@@ -74,7 +76,11 @@ ax.set_xlim(-2, max(max(x_ln), max(x_nom)) + 4)
 ax.set_xlabel("Initial degree")
 ax.set_ylabel("Share of researchers")
 ax.grid(True, which="major", ls="--", lw=0.6, alpha=0.35)
-ax.legend(loc="upper right", fontsize=8, frameon=True, framealpha=0.95)
+ax.legend(loc="upper right", frameon=True, framealpha=0.95)
+ax.spines["top"].set_visible(False)
+ax.spines["right"].set_visible(False)
+for lab in ax.get_xticklabels() + ax.get_yticklabels():
+    lab.set_fontweight("bold")
 fig.tight_layout()
 fig.savefig(dst, dpi=300)
 print(f"wrote {dst}: nomination n={n_nom}, mean={m_nom:.2f}, var={v_nom:.2f}; "

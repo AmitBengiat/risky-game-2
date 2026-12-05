@@ -692,6 +692,13 @@ def secondary(ax2):
 GRAY = "0.6"          # light-gray bands
 
 
+def bold_math(s):
+    """Bold every symbol inside $...$ (matplotlib ignores fontweight in mathtext), for bold tick labels."""
+    tok = re.compile(r"\\[A-Za-z]+|[A-Za-z0-9.]+")
+    return re.sub(r"\$([^$]*)\$",
+                  lambda m: "$" + tok.sub(lambda t: r"\boldsymbol{" + t.group(0) + "}", m.group(1)) + "$", s)
+
+
 def band(ax, x, ys, color, label, ls="-", lw=2, band_color=GRAY, alpha=0.35):
     ys = np.asarray(ys, float)
     m = np.nanmean(ys, axis=0)
@@ -1064,18 +1071,22 @@ def fig_sensitivity(S, out, numbers):
     plt = style()
     keys = [k for k, _ in SENS if S.runs("sensitivity", f"{k}_f000")]
     labs = {k: l.replace("$^\\dagger$", "*").replace("^\\dagger", "*") for k, l in SENS}
-    fig, axes = plt.subplots(1, 2, figsize=(15, 7), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 6.067), sharey=True)
     y = np.arange(len(keys))[::-1]
-    for f, c, mk in ((0, C_GREEDY, "s"), (50, "#7b3294", "D"), (100, C_STRAT, "o")):
+    for f, mk, mfc in ((0, "s", "white"), (50, "D", "black"), (100, "o", "black")):
         m = [mci(M(S.runs("sensitivity", f"{k}_f{f:03d}"), "completion_rate")) for k in keys]
-        axes[0].errorbar([a for a, _, _ in m], y, xerr=[b for _, b, _ in m], fmt=mk, color=c, capsize=3,
+        axes[0].errorbar([a for a, _, _ in m], y, xerr=[b for _, b, _ in m], fmt=mk, color="black", mfc=mfc,
+                         mec="black", ecolor="black", ms=7, mew=1.5, elinewidth=1.5, capsize=3,
                          label=f"{f}% strategic")
     m = [mci([x * 100 for x in M(S.runs("sensitivity", f"{k}_f050"), "premium_rel")]) for k in keys]
-    axes[1].errorbar([a for a, _, _ in m], y, xerr=[b for _, b, _ in m], fmt="D", color="#7b3294", capsize=3)
-    axes[1].axvline(0, color="grey", lw=1)
-    axes[0].set_yticks(y); axes[0].set_yticklabels([labs[k] for k in keys])
+    axes[1].errorbar([a for a, _, _ in m], y, xerr=[b for _, b, _ in m], fmt="D", color="black", mfc="black",
+                     ecolor="black", ms=7, elinewidth=1.5, capsize=3)
+    axes[1].axvline(0, color="0.5", lw=0.8)
+    axes[0].set_yticks(y); axes[0].set_yticklabels([bold_math(labs[k]) for k in keys])
     axes[0].set_xlabel("Completion rate"); axes[1].set_xlabel("Relative utility premium at 50% strategic (%)")
     axes[0].legend(loc="lower left")
+    for ax in axes:
+        finish(ax)
     fig.tight_layout(); fig.savefig(os.path.join(out, "figures", "fig_sensitivity.png")); plt.close(fig)
 
 
@@ -1087,14 +1098,15 @@ def fig_spillover(S, out, numbers):
         labs.append(lab.replace("Baseline (pooled)", "Baseline"))
         p10.append(spill_stat(S, runs, 0.1, prem))
         p50.append(spill_stat(S, runs, 0.5, prem))
-    fig, ax = plt.subplots(figsize=(9, 4))
+    fig, ax = plt.subplots(figsize=(9.3, 4.133))
     x = np.arange(len(labs))
-    ax.errorbar(x - 0.08, [a for a, _, _ in p10], yerr=[b for _, b, _ in p10], fmt="o", color=C_STRAT, capsize=4,
-                label="10% strategic")
-    ax.errorbar(x + 0.08, [a for a, _, _ in p50], yerr=[b for _, b, _ in p50], fmt="s", color="#7b3294", capsize=4,
-                label="50% strategic")
-    ax.set_xticks(x); ax.set_xticklabels(labs); ax.set_ylabel("Relative utility premium (%)"); ax.set_ylim(bottom=0)
-    ax.legend(); fig.tight_layout(); fig.savefig(os.path.join(out, "figures", "fig_spillover_premium.png")); plt.close(fig)
+    ax.errorbar(x - 0.08, [a for a, _, _ in p10], yerr=[b for _, b, _ in p10], fmt="o", color="black", mfc="black",
+                ecolor="black", ms=8, elinewidth=1.5, capsize=4, label="10% strategic")
+    ax.errorbar(x + 0.08, [a for a, _, _ in p50], yerr=[b for _, b, _ in p50], fmt="s", color="black", mfc="white",
+                mec="black", ecolor="black", ms=8, mew=1.5, elinewidth=1.5, capsize=4, label="50% strategic")
+    ax.set_xticks(x); ax.set_xticklabels([bold_math(l) for l in labs]); ax.set_ylabel("Relative utility premium (%)")
+    ax.set_ylim(bottom=0)
+    ax.legend(); finish(ax); fig.tight_layout(); fig.savefig(os.path.join(out, "figures", "fig_spillover_premium.png")); plt.close(fig)
 
 
 def main(argv=None):
