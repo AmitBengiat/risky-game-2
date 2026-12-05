@@ -711,7 +711,7 @@ def fig2(S, out, numbers):
     os.makedirs(d, exist_ok=True)
 
     # (a) completed solid, terminated dashed, active (right axis) dotted; all black
-    fig, ax = plt.subplots(figsize=(8.5, 2.429))
+    fig, ax = plt.subplots(figsize=(13, 3.714))
     band(ax, x, A("completed"), "black", "Completed (cumulative)", ls="-")
     band(ax, x, A("terminated"), "black", "Terminated (cumulative)", ls="--")
     ax.set_xlabel("Simulation Step"); ax.set_ylabel("Cumulative Papers"); ax.set_xlim(0, x.max()); ax.set_ylim(bottom=0)
@@ -724,7 +724,7 @@ def fig2(S, out, numbers):
     fig.savefig(os.path.join(d, "fig2a_paper_dynamics.png")); plt.close(fig)
 
     # (b) mean utility solid with light-gray +-1 SD band; Gini (right axis) dashed; legend top centre
-    fig, ax = plt.subplots(figsize=(8.5, 2.429))
+    fig, ax = plt.subplots(figsize=(13, 3.714))
     mu = A("mean_utility"); sd = A("std_utility")
     m = mu.mean(0); s = sd.mean(0)
     ax.plot(x, m, color="black", lw=2, ls="-", label="Mean utility")
@@ -739,7 +739,7 @@ def fig2(S, out, numbers):
     fig.savefig(os.path.join(d, "fig2b_utility.png")); plt.close(fig)
 
     # (c) clustering solid; components (right axis) dashed with light-gray CI band; legend lower middle
-    fig, ax = plt.subplots(figsize=(8.5, 2.429))
+    fig, ax = plt.subplots(figsize=(13, 3.714))
     band(ax, x, A("clustering"), "black", "Clustering coefficient $C(t)$", ls="-")
     ax.set_xlabel("Simulation Step"); ax.set_ylabel("Clustering coeff."); ax.set_xlim(0, x.max())
     ax2 = ax.twinx()
@@ -843,7 +843,7 @@ def fig4(S, out, numbers):
     by = lambda p: S.main(p / 100)
 
     # (a) black; strategic circles, greedy squares; xlim exactly 0-100
-    fig, ax = plt.subplots(figsize=(6.5, 2.6))
+    fig, ax = plt.subplots(figsize=(9.3, 3.0))
     ini = lambda t: (lambda r: r["types"][t]["init_rate_mean"] if r["types"][t]["init_rate_mean"] is not None else float("nan"))
     ms, _ = errbar(ax, pct[1:], by, ini("strategic"), "black", "Strategic", marker="o", clip_on=False)
     mg, _ = errbar(ax, pct[:-1], by, ini("greedy"), "black", "Greedy", marker="s", mfc="white", clip_on=False)
@@ -853,7 +853,7 @@ def fig4(S, out, numbers):
     fig.savefig(os.path.join(d, "fig4a_initiation_rate.png")); plt.close(fig)
 
     # (b) stacked outcome shares by initiator type (colours kept)
-    fig, ax = plt.subplots(figsize=(6.5, 2.8))
+    fig, ax = plt.subplots(figsize=(9.3, 3.0))
     tot = {t: defaultdict(int) for t in ("strategic", "greedy")}
     for f in FR[1:-1]:
         for r in S.main(f):
@@ -876,7 +876,7 @@ def fig4(S, out, numbers):
     numbers["fig4b_totals"] = {t: dict(v) for t, v in tot.items()}
 
     # (c) as (a)
-    fig, ax = plt.subplots(figsize=(6.5, 2.6))
+    fig, ax = plt.subplots(figsize=(9.3, 3.0))
     errbar(ax, pct[1:], by, lambda r: resp_acc(r, "strategic"), "black", "Strategic responder", marker="o", clip_on=False,
            dx=-0.8)
     errbar(ax, pct[:-1], by, lambda r: resp_acc(r, "greedy"), "black", "Greedy responder", marker="s", mfc="white",
@@ -888,7 +888,7 @@ def fig4(S, out, numbers):
 
     # (d) acceptance by gap; two-stage bootstrap (training runs, then runs within each; the 10 pure-greedy runs
     # are resampled within their own group and always included); hollow bars, labels above the error bars
-    fig, ax = plt.subplots(figsize=(6.5, 2.6))
+    fig, ax = plt.subplots(figsize=(9.3, 3.0))
     groups = [[r for f in FR[1:] for r in S.runs(g, f"drl_f{int(round(f * 100)):03d}")]
               for g in ("main", "train_seed_2", "train_seed_3")]
     greedy0 = S.main(0.0)
@@ -940,7 +940,7 @@ def fig5(S, out, numbers):
                         weeks[t][w] += c
                         b = min(np.searchsorted(edges, w, side="right") - 1, len(edges) - 2)
                         by_bin[b][o] += c
-    fig, ax = plt.subplots(figsize=(8.5, 2.429))
+    fig, ax = plt.subplots(figsize=(13, 3.714))
     med = {}
     for t, c, lab in (("strategic", C_STRAT, "Strategic"), ("greedy", C_GREEDY, "Greedy")):
         w = np.array(sorted(weeks[t])); n = np.array([weeks[t][k] for k in w])
@@ -965,7 +965,7 @@ def fig5(S, out, numbers):
     ax.legend(); finish(ax)
     fig.savefig(os.path.join(d, "fig5a_timing_kde.png")); plt.close(fig)
 
-    fig, ax = plt.subplots(figsize=(8.5, 2.732))
+    fig, ax = plt.subplots(figsize=(13, 4.179))
     labels = [f"{edges[i]}-{edges[i + 1] - 1}" for i in range(len(edges) - 1)]
     shares = {}
     for i in range(len(edges) - 1):
@@ -990,7 +990,7 @@ def fig5(S, out, numbers):
 def fig6(S, out, numbers, fits):
     plt = style()
     import matplotlib.cm as cm
-    fig, axes = plt.subplots(1, 2, figsize=(8.5, 3.643))
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5.571))
     for ax, t, cmap, fr, mk in ((axes[0], "greedy", cm.Reds, FR[1:-1], "o"), (axes[1], "strategic", cm.Blues, FR[1:], "s")):
         for j, f in enumerate(fr):
             col = cmap(0.35 + 0.6 * j / max(1, len(fr) - 1))
@@ -1038,7 +1038,7 @@ def fig7b(S, out, numbers):
 
     # one file per panel, no legend; same data and axis limits
     for (name, fn, ylab), ylim in zip(panels, limits):
-        fig, ax = plt.subplots(figsize=(3.89, 3.29))
+        fig, ax = plt.subplots(figsize=(5.5, 4.652))
         for run, mk, ls, lab in RUN_STYLE:
             get = lambda e, run=run: S.runs(os.path.join("checkpoints", run), f"ep{e:04d}_f050")
             errbar(ax, eps, get, fn, "black", lab, marker=mk, ls=ls, mfc="white" if mk != "o" else None)
@@ -1050,7 +1050,7 @@ def fig7b(S, out, numbers):
 
     # separate one-row legend
     from matplotlib.lines import Line2D
-    fig = plt.figure(figsize=(7.8, 0.6))
+    fig = plt.figure(figsize=(11, 0.846))
     handles = [Line2D([], [], color="black", marker=mk, ls=ls, lw=2, ms=8, mfc="white" if mk != "o" else "black")
                for _, mk, ls, _ in RUN_STYLE]
     leg = fig.legend(handles, [lab for *_, lab in RUN_STYLE], loc="center", ncol=3, frameon=False, fontsize=13,
