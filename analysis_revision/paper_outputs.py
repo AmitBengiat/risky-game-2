@@ -663,16 +663,41 @@ def style():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     plt.rcParams.update({"font.size": 11, "axes.grid": True, "grid.alpha": 0.3, "grid.linestyle": "--",
-                         "savefig.dpi": 300, "savefig.bbox": "tight"})
+                         "savefig.dpi": 300, "savefig.bbox": "tight",
+                         "axes.labelsize": 14, "axes.labelweight": "bold",
+                         "xtick.labelsize": 12, "ytick.labelsize": 12})
     return plt
 
 
-def band(ax, x, ys, color, label, ls="-", lw=2):
+def finish(ax, keep_right=False):
+    """Paper style: no top spine; no right spine unless it carries a secondary y-axis; bold tick labels."""
+    ax.spines["top"].set_visible(False)
+    if not keep_right:
+        ax.spines["right"].set_visible(False)
+    for lab in ax.get_xticklabels() + ax.get_yticklabels():
+        lab.set_fontweight("bold")
+
+
+def secondary(ax2):
+    """Secondary y-axis in black: only the right spine is kept."""
+    ax2.grid(False)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["left"].set_visible(False)
+    ax2.spines["right"].set_color("black")
+    ax2.tick_params(axis="y", colors="black")
+    ax2.yaxis.label.set_color("black")
+    finish(ax2, keep_right=True)
+
+
+GRAY = "0.6"          # light-gray bands
+
+
+def band(ax, x, ys, color, label, ls="-", lw=2, band_color=GRAY, alpha=0.35):
     ys = np.asarray(ys, float)
     m = np.nanmean(ys, axis=0)
     h = np.array([mci(ys[:, j])[1] for j in range(ys.shape[1])])
     ax.plot(x, m, color=color, ls=ls, lw=lw, label=label)
-    ax.fill_between(x, m - h, m + h, color=color, alpha=0.25, lw=0)
+    ax.fill_between(x, m - h, m + h, color=band_color, alpha=alpha, lw=0)
     return m
 
 
@@ -680,52 +705,60 @@ def fig2(S, out, numbers):
     plt = style()
     R = [r for r in S.main(0.0) if r.get("series")]
     L = min(len(r["series"]) for r in R)
-    x = np.array([r["series"][i]["step"] for i, r in [(i, R[0]) for i in range(L)]])
+    x = np.array([R[0]["series"][i]["step"] for i in range(L)])
     A = lambda k: np.array([[r["series"][i][k] for i in range(L)] for r in R], float)
     d = os.path.join(out, "figures")
     os.makedirs(d, exist_ok=True)
+
+    # (a) completed solid, terminated dashed, active (right axis) dotted; all black
     fig, ax = plt.subplots(figsize=(14, 4))
-    band(ax, x, A("completed"), "#4daf4a", "Completed (cumulative)")
-    band(ax, x, A("terminated"), "#e41a1c", "Terminated (cumulative)")
+    band(ax, x, A("completed"), "black", "Completed (cumulative)", ls="-")
+    band(ax, x, A("terminated"), "black", "Terminated (cumulative)", ls="--")
     ax.set_xlabel("Simulation Step"); ax.set_ylabel("Cumulative Papers"); ax.set_xlim(0, x.max()); ax.set_ylim(bottom=0)
-    ax2 = ax.twinx(); ax2.grid(False)
-    band(ax2, x, A("active"), "#3a7fc1", "Active papers", ls="--")
-    ax2.set_ylabel("Active Papers", color="#3a7fc1"); ax2.tick_params(axis="y", colors="#3a7fc1"); ax2.set_ylim(bottom=0)
+    ax2 = ax.twinx()
+    band(ax2, x, A("active"), "black", "Active papers (right axis)", ls=":")
+    ax2.set_ylabel("Active Papers"); ax2.set_ylim(bottom=0)
     h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
     ax.legend(h1 + h2, l1 + l2, loc="upper left")
+    finish(ax); secondary(ax2)
     fig.savefig(os.path.join(d, "fig2a_paper_dynamics.png")); plt.close(fig)
 
+    # (b) mean utility solid with light-gray +-1 SD band; Gini (right axis) dashed; legend top centre
     fig, ax = plt.subplots(figsize=(14, 4))
     mu = A("mean_utility"); sd = A("std_utility")
     m = mu.mean(0); s = sd.mean(0)
-    ax.plot(x, m, color="#7b3294", lw=2, label="Mean utility")
-    ax.fill_between(x, m - s, m + s, color="#7b3294", alpha=0.15, lw=0, label="$\\pm 1$ SD")
+    ax.plot(x, m, color="black", lw=2, ls="-", label="Mean utility")
+    ax.fill_between(x, m - s, m + s, color=GRAY, alpha=0.35, lw=0, label="$\\pm 1$ SD")
     ax.set_xlabel("Simulation Step"); ax.set_ylabel("Cumulative Utility"); ax.set_xlim(0, x.max())
-    ax2 = ax.twinx(); ax2.grid(False)
-    band(ax2, x, A("gini_utility"), "#ff7f00", "Gini coefficient")
-    ax2.set_ylabel("Gini Coefficient", color="#ff7f00"); ax2.tick_params(axis="y", colors="#ff7f00"); ax2.set_ylim(0, 1)
+    ax2 = ax.twinx()
+    band(ax2, x, A("gini_utility"), "black", "Gini coefficient (right axis)", ls="--")
+    ax2.set_ylabel("Gini Coefficient"); ax2.set_ylim(0, 1)
     h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
-    ax.legend(h1 + h2, l1 + l2, loc="upper left")
+    ax.legend(h1 + h2, l1 + l2, loc="upper center", ncol=3)
+    finish(ax); secondary(ax2)
     fig.savefig(os.path.join(d, "fig2b_utility.png")); plt.close(fig)
 
+    # (c) clustering solid; components (right axis) dashed with light-gray CI band; legend lower middle
     fig, ax = plt.subplots(figsize=(14, 4))
-    band(ax, x, A("clustering"), "#e41a1c", "Clustering Coefficient C(t)")
+    band(ax, x, A("clustering"), "black", "Clustering coefficient $C(t)$", ls="-")
     ax.set_xlabel("Simulation Step"); ax.set_ylabel("Clustering Coefficient"); ax.set_xlim(0, x.max())
-    ax2 = ax.twinx(); ax2.grid(False)
-    band(ax2, x, A("n_components"), "#377eb8", "Connected Components", ls="--")
-    ax2.set_ylabel("Connected Components", color="#377eb8"); ax2.tick_params(axis="y", colors="#377eb8")
+    ax2 = ax.twinx()
+    band(ax2, x, A("n_components"), "black", "Connected components (right axis)", ls="--")
+    ax2.set_ylabel("Connected Components")
     h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
-    ax.legend(h1 + h2, l1 + l2, loc="center right")
+    ax.legend(h1 + h2, l1 + l2, loc="lower center", bbox_to_anchor=(800 / x.max(), 0.04), ncol=2)
+    finish(ax); secondary(ax2)
     fig.savefig(os.path.join(d, "fig2c_network.png")); plt.close(fig)
 
-    comp = A("completed"); term = A("terminated")
+    comp = A("completed")
     early = (comp[:, x <= 200][:, -1] - comp[:, x >= 100][:, 0]) / (x[x <= 200][-1] - x[x >= 100][0])
     late = (comp[:, -1] - comp[:, x >= x.max() - 300][:, 0]) / (x[-1] - x[x >= x.max() - 300][0])
     numbers["fig2"] = {"gini_first": mci(A("gini_utility")[:, 1])[:2], "gini_last": mci(A("gini_utility")[:, -1])[:2],
                        "completed_per_step_100_200": mci(early)[:2], "completed_per_step_last300": mci(late)[:2],
                        "components_first": mci(A("n_components")[:, 0])[:2],
                        "components_last": mci(A("n_components")[:, -1])[:2],
-                       "clustering_last": mci(A("clustering")[:, -1])[:2], "active_mean_after100": float(A("active")[:, x >= 100].mean()),
+                       "clustering_last": mci(A("clustering")[:, -1])[:2],
+                       "active_mean_after100": float(A("active")[:, x >= 100].mean()),
                        "step_of_series": int(x[1] - x[0])}
 
 
@@ -739,35 +772,9 @@ def kde(values, grid):
 
 def fig3(S, out, numbers):
     plt = style()
-    fig, axes = plt.subplots(3, 4, figsize=(16, 10), sharex=True, sharey=True)
     allu = [u for f in FR for r in S.main(f) for t in ("strategic", "greedy") for u in r["utilities"][t]]
     grid = np.linspace(0, np.percentile(allu, 99.7), 400)
-    med = {}
-    for i, f in enumerate(FR):
-        ax = axes.flat[i]
-        R = S.main(f)
-        for t, c, lab in (("strategic", C_STRAT, "Strategic"), ("greedy", C_GREEDY, "Greedy")):
-            u = [x for r in R for x in r["utilities"][t]]
-            if len(u) < 50:
-                continue
-            y = kde(u, grid)
-            ax.plot(grid, y, color=c, lw=2, label=lab)
-            ax.fill_between(grid, y, color=c, alpha=0.15, lw=0)
-            med[f"{int(f * 100)}_{t}"] = float(np.median(u))
-        ax.set_title(f"{int(f * 100)}% strategic")
-        if i % 4 == 0:
-            ax.set_ylabel("Density")
-        if i >= 7:
-            ax.set_xlabel("Cumulative utility")
-    axes.flat[-1].axis("off")
-    h, l = axes.flat[5].get_legend_handles_labels()
-    axes.flat[-1].legend(h, l, loc="center", fontsize=13, frameon=True)
-    fig.tight_layout()
-    fig.savefig(os.path.join(out, "figures", "fig3_utility_distributions.png")); plt.close(fig)
-    numbers["fig3_medians"] = med
-
-    # one file per panel (same data, colours and axis limits), plus a legend-only file of the same canvas size
-    curves, ymax = {}, 0.0
+    curves, med, ymax = {}, {}, 0.0
     for f in FR:
         R = S.main(f)
         for t in ("strategic", "greedy"):
@@ -775,32 +782,58 @@ def fig3(S, out, numbers):
             if len(u) >= 50:
                 curves[(f, t)] = kde(u, grid)
                 ymax = max(ymax, curves[(f, t)].max())
-    size = (4.26, 3.47)
-    for f in FR:
-        fig, ax = plt.subplots(figsize=size)
+                med[f"{int(f * 100)}_{t}"] = float(np.median(u))
+    numbers["fig3_medians"] = med
+
+    # combined overview (not used in the manuscript)
+    fig, axes = plt.subplots(3, 4, figsize=(16, 10), sharex=True, sharey=True)
+    for i, f in enumerate(FR):
+        ax = axes.flat[i]
         for t, c, lab in (("strategic", C_STRAT, "Strategic"), ("greedy", C_GREEDY, "Greedy")):
             if (f, t) in curves:
                 ax.plot(grid, curves[(f, t)], color=c, lw=2, label=lab)
                 ax.fill_between(grid, curves[(f, t)], color=c, alpha=0.15, lw=0)
+        ax.set_title(f"{int(f * 100)}% strategic")
+        finish(ax)
+    axes.flat[-1].axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, "figures", "fig3_utility_distributions.png")); plt.close(fig)
+
+    # one file per panel (printed at 0.24 textwidth), same data, colours and axis limits
+    size = (3.2, 2.6)
+    for f in FR:
+        fig, ax = plt.subplots(figsize=size)
+        for t, c in (("strategic", C_STRAT), ("greedy", C_GREEDY)):
+            if (f, t) in curves:
+                ax.plot(grid, curves[(f, t)], color=c, lw=2)
+                ax.fill_between(grid, curves[(f, t)], color=c, alpha=0.15, lw=0)
         ax.set_xlim(grid[0], grid[-1]); ax.set_ylim(0, ymax * 1.05)
         ax.set_xlabel("Cumulative utility"); ax.set_ylabel("Density")
+        ax.ticklabel_format(axis="y", style="sci", scilimits=(0, 0))
+        ax.set_xticks([0, 10000, 20000, 30000]); ax.set_xticklabels(["0", "10k", "20k", "30k"])
+        finish(ax)
         fig.tight_layout()
         fig.savefig(os.path.join(out, "figures", f"fig3_p{int(round(f * 100)):03d}.png"), bbox_inches=fig.bbox_inches)
         plt.close(fig)
     fig, ax = plt.subplots(figsize=size)
     ax.axis("off")
     from matplotlib.lines import Line2D
-    ax.legend([Line2D([], [], color=C_STRAT, lw=2), Line2D([], [], color=C_GREEDY, lw=2)], ["Strategic", "Greedy"],
-              loc="center", fontsize=13, frameon=True)
+    leg = ax.legend([Line2D([], [], color=C_STRAT, lw=5), Line2D([], [], color=C_GREEDY, lw=5)], ["Strategic", "Greedy"],
+                    loc="center", fontsize=16, frameon=True, handlelength=2.2)
+    for txt in leg.get_texts():
+        txt.set_fontweight("bold")
     fig.savefig(os.path.join(out, "figures", "fig3_legend.png"), bbox_inches=fig.bbox_inches); plt.close(fig)
 
 
-def errbar(ax, xs, runs_by_x, fn, color, label, marker="o"):
+def errbar(ax, xs, runs_by_x, fn, color, label, marker="o", ls="-", mfc=None, clip_on=True):
     m, h = [], []
     for x in xs:
         a, b, _ = mci([fn(r) for r in runs_by_x(x)])
         m.append(a); h.append(b)
-    ax.errorbar(xs, m, yerr=h, color=color, marker=marker, capsize=4, lw=2, label=label)
+    eb = ax.errorbar(xs, m, yerr=h, color=color, ecolor=color, marker=marker, ls=ls, capsize=4, lw=2, ms=7,
+                     mfc=mfc or color, label=label)
+    for art in [eb.lines[0]] + list(eb.lines[1]) + list(eb.lines[2]):
+        art.set_clip_on(clip_on)
     return m, h
 
 
@@ -809,13 +842,18 @@ def fig4(S, out, numbers):
     d = os.path.join(out, "figures")
     pct = [int(f * 100) for f in FR]
     by = lambda p: S.main(p / 100)
+
+    # (a) black; strategic circles, greedy squares; xlim exactly 0-100
     fig, ax = plt.subplots(figsize=(14, 4))
     ini = lambda t: (lambda r: r["types"][t]["init_rate_mean"] if r["types"][t]["init_rate_mean"] is not None else float("nan"))
-    ms, _ = errbar(ax, pct[1:], by, ini("strategic"), C_STRAT, "Strategic")
-    mg, _ = errbar(ax, pct[:-1], by, ini("greedy"), C_GREEDY, "Greedy", marker="s")
-    ax.set_xlabel("Strategic Agents (%)"); ax.set_ylabel("Ultimatums per Paper Participated"); ax.set_xticks(pct)
-    ax.legend(); fig.savefig(os.path.join(d, "fig4a_initiation_rate.png")); plt.close(fig)
+    ms, _ = errbar(ax, pct[1:], by, ini("strategic"), "black", "Strategic", marker="o", clip_on=False)
+    mg, _ = errbar(ax, pct[:-1], by, ini("greedy"), "black", "Greedy", marker="s", mfc="white", clip_on=False)
+    ax.set_xlabel("Strategic Agents (%)"); ax.set_ylabel("Ultimatums per\nPaper Participated")
+    ax.set_xticks(pct); ax.set_xlim(0, 100)
+    ax.legend(); finish(ax)
+    fig.savefig(os.path.join(d, "fig4a_initiation_rate.png")); plt.close(fig)
 
+    # (b) stacked outcome shares by initiator type (colours kept)
     fig, ax = plt.subplots(figsize=(14, 4.5))
     tot = {t: defaultdict(int) for t in ("strategic", "greedy")}
     for f in FR[1:-1]:
@@ -823,30 +861,34 @@ def fig4(S, out, numbers):
             for t in tot:
                 for o, n in r["types"][t]["outcomes"].items():
                     tot[t][o] += n
-    for i, (t, lab) in enumerate((("strategic", "Strategic\nInitiator"), ("greedy", "Greedy\nInitiator"))):
+    for i, t in enumerate(("strategic", "greedy")):
         n = sum(tot[t].values()); bottom = 0
         for o, c in (("accepted", C_ACC), ("withdrawn", C_WD), ("terminated", C_TERM)):
             v = 100 * tot[t].get(o, 0) / n if n else 0
             ax.bar(i, v, 0.5, bottom=bottom, color=c, edgecolor="white", label=o.capitalize() if i == 0 else None)
             if v >= 3:
-                ax.text(i, bottom + v / 2, f"{v:.1f}%", ha="center", va="center", fontweight="bold")
+                ax.text(i, bottom + v / 2, f"{v:.1f}%", ha="center", va="center", fontweight="bold", fontsize=12)
             bottom += v
-        ax.text(i, 103, f"n={n:,}", ha="center", fontweight="bold")
+        ax.text(i, 103, f"n={n:,}", ha="center", fontweight="bold", fontsize=12)
     ax.set_xticks([0, 1]); ax.set_xticklabels(["Strategic\nInitiator", "Greedy\nInitiator"])
     ax.set_ylim(0, 112); ax.set_ylabel("Percentage (%)"); ax.legend(loc="center")
+    finish(ax)
     fig.savefig(os.path.join(d, "fig4b_outcome_distribution.png")); plt.close(fig)
     numbers["fig4b_totals"] = {t: dict(v) for t, v in tot.items()}
 
+    # (c) as (a)
     fig, ax = plt.subplots(figsize=(14, 4))
-    errbar(ax, pct[1:], by, lambda r: resp_acc(r, "strategic"), C_STRAT, "Strategic responder")
-    errbar(ax, pct[:-1], by, lambda r: resp_acc(r, "greedy"), C_GREEDY, "Greedy responder", marker="s")
-    ax.set_xlabel("Strategic Agents (%)"); ax.set_ylabel("Acceptance Rate"); ax.set_xticks(pct); ax.set_ylim(0, 1)
-    ax.legend(); fig.savefig(os.path.join(d, "fig4c_response_behavior.png")); plt.close(fig)
+    errbar(ax, pct[1:], by, lambda r: resp_acc(r, "strategic"), "black", "Strategic responder", marker="o", clip_on=False)
+    errbar(ax, pct[:-1], by, lambda r: resp_acc(r, "greedy"), "black", "Greedy responder", marker="s", mfc="white",
+           clip_on=False)
+    ax.set_xlabel("Strategic Agents (%)"); ax.set_ylabel("Acceptance Rate")
+    ax.set_xticks(pct); ax.set_xlim(0, 100); ax.set_ylim(0, 1)
+    ax.legend(); finish(ax)
+    fig.savefig(os.path.join(d, "fig4c_response_behavior.png")); plt.close(fig)
 
+    # (d) acceptance by gap; two-stage bootstrap (training runs, then runs within each; the 10 pure-greedy runs
+    # are resampled within their own group and always included); hollow bars, labels above the error bars
     fig, ax = plt.subplots(figsize=(14, 4))
-    # Acceptance by position gap over all compositions. Error bars: two-stage bootstrap, resampling the three
-    # training runs (each with its 100 runs at 10%-100%) and the runs within each; the 10 pure-greedy runs
-    # (no policy) are resampled within their own group and always included.
     groups = [[r for f in FR[1:] for r in S.runs(g, f"drl_f{int(round(f * 100)):03d}")]
               for g in ("main", "train_seed_2", "train_seed_3")]
     greedy0 = S.main(0.0)
@@ -870,14 +912,17 @@ def fig4(S, out, numbers):
         lo, hi = np.percentile(bm, [2.5, 97.5])
         mean = float(allv.mean())
         m.append(mean); h.append(float(max(mean - lo, hi - mean)))
-    ax.bar(gaps, m, yerr=h, capsize=4, color="#7fa7d6", edgecolor="#2b5d99")
-    for g, v in zip(gaps, m):
+    ax.bar(gaps, m, yerr=h, capsize=5, color="white", edgecolor="black", linewidth=1.5,
+           error_kw={"ecolor": "black", "elinewidth": 1.5})
+    for g, v, e in zip(gaps, m, h):
         if not math.isnan(v):
-            ax.text(g, v + 0.02, f"{100 * v:.0f}%", ha="center")
+            ax.text(g, v + (0 if math.isnan(e) else e) + 0.02, f"{100 * v:.0f}%", ha="center", va="bottom",
+                    fontweight="bold", fontsize=12)
     ax.set_xlabel("Position Gap Demanded"); ax.set_ylabel("Acceptance Rate"); ax.set_xticks(gaps); ax.set_ylim(0, 1)
+    finish(ax)
     fig.savefig(os.path.join(d, "fig4d_success_by_gap.png")); plt.close(fig)
     numbers["fig4"] = {"init_strategic": dict(zip(pct[1:], ms)), "init_greedy": dict(zip(pct[:-1], mg)),
-                       "acc_by_gap": dict(zip(gaps, m))}
+                       "acc_by_gap": dict(zip(gaps, m)), "acc_by_gap_ci": dict(zip(gaps, h))}
 
 
 def fig5(S, out, numbers):
@@ -908,11 +953,17 @@ def fig5(S, out, numbers):
         ax.plot(xs, sm, color=c, lw=2, label=f"{lab} (n={n.sum():,})")
         ax.fill_between(xs, sm, color=c, alpha=0.25, lw=0)
         cum = np.cumsum(n) / n.sum()
-        md = int(w[np.searchsorted(cum, 0.5)])
-        med[t] = md
-        ax.axvline(md, color=c, ls="--", alpha=0.8, label=f"Median {lab} = {md}")
+        med[t] = int(w[np.searchsorted(cum, 0.5)])
+    if len(set(med.values())) == 1:        # both medians coincide: one line
+        ax.axvline(next(iter(med.values())), color="black", ls="--", lw=1.5,
+                   label=f"Median (both types) = {next(iter(med.values()))}")
+    else:
+        for t, c in (("strategic", C_STRAT), ("greedy", C_GREEDY)):
+            if t in med:
+                ax.axvline(med[t], color=c, ls="--", lw=1.5, label=f"Median {t} = {med[t]}")
     ax.set_xlabel("Week within Paper (week of ultimatum)"); ax.set_ylabel("Density"); ax.set_xlim(left=0)
-    ax.legend(); fig.savefig(os.path.join(d, "fig5a_timing_kde.png")); plt.close(fig)
+    ax.legend(); finish(ax)
+    fig.savefig(os.path.join(d, "fig5a_timing_kde.png")); plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(14, 4.5))
     labels = [f"{edges[i]}-{edges[i + 1] - 1}" for i in range(len(edges) - 1)]
@@ -925,11 +976,12 @@ def fig5(S, out, numbers):
             v = 100 * by_bin[i].get(o, 0) / n if n else 0
             ax.bar(i, v, 0.65, bottom=bottom, color=c, edgecolor="white", label=o.capitalize() if i == 0 else None)
             if v >= 3:
-                ax.text(i, bottom + v / 2, f"{v:.0f}%", ha="center", va="center", fontsize=9)
+                ax.text(i, bottom + v / 2, f"{v:.0f}%", ha="center", va="center", fontsize=10, fontweight="bold")
             bottom += v
     ax.set_xticks(range(len(labels))); ax.set_xticklabels(labels); ax.set_xlabel("Week Interval")
     ax.set_ylabel("Percentage (%)"); ax.set_ylim(0, 105)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3, frameon=False)   # above the bars
+    finish(ax)
     fig.savefig(os.path.join(d, "fig5b_outcome_by_timing.png")); plt.close(fig)
     numbers["fig5"] = {"medians": med, "n": {t: sum(v.values()) for t, v in weeks.items()}, "by_bin": shares}
 
@@ -952,45 +1004,58 @@ def fig6(S, out, numbers, fits):
                 ax.plot(xx, p0 * (xx / x0) ** (1 - ft["alpha"]), color=col, ls="--", lw=1)
         ax.set_xscale("log"); ax.set_yscale("log"); ax.set_xlabel("Completed Papers per Author")
         ax.set_ylabel("$P(X \\geq x)$"); ax.legend(title="Strategic %", fontsize=9, loc="lower left")
+        finish(ax)
     fig.tight_layout(); fig.savefig(os.path.join(out, "figures", "fig6_lotka_ccdf.png")); plt.close(fig)
+
+
+RUN_STYLE = (("main_s1", "o", "-", "Training run 1"), ("main_s2", "s", "--", "Training run 2"),
+             ("main_s3", "^", ":", "Training run 3"))
 
 
 def fig7b(S, out, numbers):
     plt = style()
     eps = sorted({int(re.search(r"ep(\d+)", os.path.basename(p)).group(1))
                   for p in glob.glob(os.path.join(S.root, "checkpoints", "main_s1", "ep*_f050_s*.json"))})
-    fig, axes = plt.subplots(1, 4, figsize=(16, 3.8))
-    res = {}
-    cols = ["#1f77b4", "#ff7f0e", "#2ca02c"]
-    for k, run in enumerate(("main_s1", "main_s2", "main_s3")):
-        get = lambda e: S.runs(os.path.join("checkpoints", run), f"ep{e:04d}_f050")
-        for ax, (fn, title) in zip(axes, ((lambda r: r["metrics"]["completion_rate"], "Completion rate"),
-                                          (lambda r: r["metrics"]["destruction_rate"], "Destruction rate"),
-                                          (p_raise, "$P$(raise), strategic"),
-                                          (lambda r: resp_acc(r, "strategic"), "Acceptance, strategic responder"))):
-            m, h = errbar(ax, eps, get, fn, cols[k], f"Training run {k + 1}")
-            ax.set_title(title); ax.set_xlabel("Training episode")
-            res.setdefault(run, {})[title] = dict(zip(eps, m))
-    axes[0].legend(fontsize=9)
-    fig.tight_layout(); fig.savefig(os.path.join(out, "figures", "fig7b_checkpoints.png")); plt.close(fig)
-    numbers["checkpoints"] = res
-
-    # one file per panel, same data, colours and axis limits; legend only in panel (a)
     panels = (("a_completion", lambda r: r["metrics"]["completion_rate"], "Completion rate"),
               ("b_destruction", lambda r: r["metrics"]["destruction_rate"], "Destruction rate"),
-              ("c_praise", p_raise, "$P$(raise), strategic"),
-              ("d_acceptance", lambda r: resp_acc(r, "strategic"), "Acceptance, strategic responder"))
+              ("c_praise", p_raise, "$P$(raise),\nstrategic"),
+              ("d_acceptance", lambda r: resp_acc(r, "strategic"), "Acceptance,\nstrategic responder"))
+    res = {}
+    # combined overview (not used in the manuscript)
+    fig, axes = plt.subplots(1, 4, figsize=(16, 3.8))
+    for run, mk, ls, lab in RUN_STYLE:
+        get = lambda e, run=run: S.runs(os.path.join("checkpoints", run), f"ep{e:04d}_f050")
+        for ax, (_, fn, title) in zip(axes, panels):
+            m, h = errbar(ax, eps, get, fn, "black", lab, marker=mk, ls=ls, mfc="white" if mk != "o" else None)
+            ax.set_ylabel(title); ax.set_xlabel("Training episode")
+            res.setdefault(run, {})[title] = dict(zip(eps, m))
+    for ax in axes:
+        finish(ax)
+    fig.tight_layout(); fig.savefig(os.path.join(out, "figures", "fig7b_checkpoints.png")); plt.close(fig)
+    numbers["checkpoints"] = res
     limits = [ax.get_ylim() for ax in axes]
+
+    # one file per panel, no legend; same data and axis limits
     for (name, fn, ylab), ylim in zip(panels, limits):
         fig, ax = plt.subplots(figsize=(3.89, 3.29))
-        for k, run in enumerate(("main_s1", "main_s2", "main_s3")):
+        for run, mk, ls, lab in RUN_STYLE:
             get = lambda e, run=run: S.runs(os.path.join("checkpoints", run), f"ep{e:04d}_f050")
-            errbar(ax, eps, get, fn, cols[k], f"Training run {k + 1}")
+            errbar(ax, eps, get, fn, "black", lab, marker=mk, ls=ls, mfc="white" if mk != "o" else None)
         ax.set_ylim(ylim); ax.set_xlabel("Training episode"); ax.set_ylabel(ylab)
-        if name.startswith("a_"):
-            ax.legend(fontsize=8)
+        finish(ax)
         fig.tight_layout()
         fig.savefig(os.path.join(out, "figures", f"fig7_ckpt_{name}.png"), bbox_inches=fig.bbox_inches); plt.close(fig)
+
+    # separate one-row legend
+    from matplotlib.lines import Line2D
+    fig = plt.figure(figsize=(7.8, 0.6))
+    handles = [Line2D([], [], color="black", marker=mk, ls=ls, lw=2, ms=8, mfc="white" if mk != "o" else "black")
+               for _, mk, ls, _ in RUN_STYLE]
+    leg = fig.legend(handles, [lab for *_, lab in RUN_STYLE], loc="center", ncol=3, frameon=False, fontsize=13,
+                     handlelength=3)
+    for txt in leg.get_texts():
+        txt.set_fontweight("bold")
+    fig.savefig(os.path.join(out, "figures", "fig7_legend.png"), bbox_inches=fig.bbox_inches); plt.close(fig)
 
 
 def fig_sensitivity(S, out, numbers):
