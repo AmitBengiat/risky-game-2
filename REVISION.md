@@ -1,6 +1,10 @@
 # Revision pipeline (Scientometrics major revision)
 
-**Release v1.2** (tag `v1.2`) matches the revised manuscript. Trained policies: Zenodo, doi:10.5281/zenodo.24860295. Tag `v1.1` is an earlier state (before pooling theta = 5 in Table 10 / Fig. 11 and before the restyled Figs. 2-7) and is kept unchanged.
+**Release v1.3** (tag `v1.3`) matches the revised manuscript. Trained policies: Zenodo, doi:10.5281/zenodo.24860295.
+
+Earlier tags are kept unchanged:
+- `v1.2` / `v1.2.1`: the same numbers; Figs. 7, 10 and 11 before restyling.
+- `v1.1`: before pooling theta = 5 in Table 10 / Fig. 11, and before the restyled figures.
 
 Code that produces every result of the revised manuscript. The response letter is in
 `paper/revision/response_letter_v2.md`, and the plan is in `paper/revision/fix_and_run_plan_he.md`.
