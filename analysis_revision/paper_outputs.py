@@ -347,7 +347,8 @@ def table_benchmarks_ablations(S, out, numbers):
            "$\\lambda_{\\text{destr}}=2$": lambda f: S.runs("ablations", f"abl_lambda2_s1_f{int(f * 100):03d}"),
            "No spillover": lambda f: S.runs("ablations", f"abl_nospill_s1_f{int(f * 100):03d}"),
            "No spillover, $\\lambda_{\\text{destr}}=0$":
-               lambda f: S.runs("ablations", f"abl_nospill_lambda0_s1_f{int(f * 100):03d}")}
+               lambda f: S.runs("ablations", f"abl_nospill_lambda0_s1_f{int(f * 100):03d}"),
+           "$\\kappa_{\\text{withdraw}}=0$": lambda f: S.runs("ablations", f"abl_kappa0_s1_f{int(f * 100):03d}")}
     rows = []
     for k, fn in abl.items():
         rows += policy_rows(k, fn) + ["\\hline"]
@@ -365,8 +366,20 @@ def table_benchmarks_ablations(S, out, numbers):
     numbers["ablations"] = {k: {int(f * 100): {"completion": mci(M(fn(f), "completion_rate"))[:2],
                                                "raised": mci([r["metrics"]["raised_strategic"] for r in fn(f)])[:2],
                                                "resp_acc": mci([resp_acc(r, "strategic") for r in fn(f)])[:2],
-                                               "destroyed_by_strategic": mci([sum(1 for _ in [0]) * r["types"]["strategic"]["outcomes"].get("terminated", 0) for r in fn(f)])[:2]}
+                                               "destroyed_by_strategic": mci([r["types"]["strategic"]["outcomes"].get("terminated", 0) for r in fn(f)])[:2],
+                                               "U_strat": mci(M(fn(f), "utility_mean_strategic"))[:2],
+                                               "premium": mci([x * 100 if x is not None else None
+                                                               for x in M(fn(f), "premium_rel")])[:2]}
                                 for f in (0.1, 0.5, 1.0)} for k, fn in abl.items()}
+    # outcomes of the ultimatums raised by strategic agents, per run (kappa_withdraw = 0 vs the first training run)
+    def outcomes(runs):
+        return {o: mci([r["types"]["strategic"]["outcomes"].get(o, 0) for r in runs])[:2]
+                for o in ("accepted", "withdrawn", "terminated")}
+    numbers["kappa0_detail"] = {
+        name: {int(f * 100): {"p_raise": mci([p_raise(r) for r in fn(f)])[:2], "outcomes_per_run": outcomes(fn(f)),
+                              "n_runs": len(fn(f))} for f in (0.1, 0.5, 1.0)}
+        for name, fn in (("kappa0", abl["$\\kappa_{\\text{withdraw}}=0$"]),
+                         ("main_s1", abl["$\\lambda_{\\text{destr}}=1$ (first run)"]))}
 
 
 def table_variants(S, out, numbers):
@@ -698,6 +711,34 @@ def fig3(S, out, numbers):
     fig.savefig(os.path.join(out, "figures", "fig3_utility_distributions.png")); plt.close(fig)
     numbers["fig3_medians"] = med
 
+    # one file per panel (same data, colours and axis limits), plus a legend-only file of the same canvas size
+    curves, ymax = {}, 0.0
+    for f in FR:
+        R = S.main(f)
+        for t in ("strategic", "greedy"):
+            u = [x for r in R for x in r["utilities"][t]]
+            if len(u) >= 50:
+                curves[(f, t)] = kde(u, grid)
+                ymax = max(ymax, curves[(f, t)].max())
+    size = (4.26, 3.47)
+    for f in FR:
+        fig, ax = plt.subplots(figsize=size)
+        for t, c, lab in (("strategic", C_STRAT, "Strategic"), ("greedy", C_GREEDY, "Greedy")):
+            if (f, t) in curves:
+                ax.plot(grid, curves[(f, t)], color=c, lw=2, label=lab)
+                ax.fill_between(grid, curves[(f, t)], color=c, alpha=0.15, lw=0)
+        ax.set_xlim(grid[0], grid[-1]); ax.set_ylim(0, ymax * 1.05)
+        ax.set_xlabel("Cumulative utility"); ax.set_ylabel("Density")
+        fig.tight_layout()
+        fig.savefig(os.path.join(out, "figures", f"fig3_p{int(round(f * 100)):03d}.png"), bbox_inches=fig.bbox_inches)
+        plt.close(fig)
+    fig, ax = plt.subplots(figsize=size)
+    ax.axis("off")
+    from matplotlib.lines import Line2D
+    ax.legend([Line2D([], [], color=C_STRAT, lw=2), Line2D([], [], color=C_GREEDY, lw=2)], ["Strategic", "Greedy"],
+              loc="center", fontsize=13, frameon=True)
+    fig.savefig(os.path.join(out, "figures", "fig3_legend.png"), bbox_inches=fig.bbox_inches); plt.close(fig)
+
 
 def errbar(ax, xs, runs_by_x, fn, color, label, marker="o"):
     m, h = [], []
@@ -748,12 +789,32 @@ def fig4(S, out, numbers):
     ax.legend(); fig.savefig(os.path.join(d, "fig4c_response_behavior.png")); plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(14, 4))
-    runs = [r for f in FR for r in S.main(f)]
+    # Acceptance by position gap over all compositions. Error bars: two-stage bootstrap, resampling the three
+    # training runs (each with its 100 runs at 10%-100%) and the runs within each; the 10 pure-greedy runs
+    # (no policy) are resampled within their own group and always included.
+    groups = [[r for f in FR[1:] for r in S.runs(g, f"drl_f{int(round(f * 100)):03d}")]
+              for g in ("main", "train_seed_2", "train_seed_3")]
+    greedy0 = S.main(0.0)
     gaps = list(range(1, 8))
+    rng = np.random.default_rng(0)
     m, h = [], []
     for g in gaps:
-        vals = [r["gap"][str(g)][0] / r["gap"][str(g)][1] for r in runs if str(g) in r["gap"] and r["gap"][str(g)][1] > 0]
-        a, b, _ = mci(vals); m.append(a); h.append(b)
+        val = lambda r: (r["gap"][str(g)][0] / r["gap"][str(g)][1]
+                         if str(g) in r["gap"] and r["gap"][str(g)][1] > 0 else None)
+        gv = [np.array([v for v in map(val, grp) if v is not None], float) for grp in groups]
+        g0 = np.array([v for v in map(val, greedy0) if v is not None], float)
+        allv = np.concatenate(gv + [g0])
+        if len(allv) == 0:
+            m.append(float("nan")); h.append(float("nan")); continue
+        bm = np.empty(B)
+        for b in range(B):
+            parts = [gv[j][rng.integers(0, len(gv[j]), len(gv[j]))] for j in rng.integers(0, len(gv), len(gv))]
+            if len(g0):
+                parts.append(g0[rng.integers(0, len(g0), len(g0))])
+            bm[b] = np.concatenate(parts).mean()
+        lo, hi = np.percentile(bm, [2.5, 97.5])
+        mean = float(allv.mean())
+        m.append(mean); h.append(float(max(mean - lo, hi - mean)))
     ax.bar(gaps, m, yerr=h, capsize=4, color="#7fa7d6", edgecolor="#2b5d99")
     for g, v in zip(gaps, m):
         if not math.isnan(v):
@@ -812,7 +873,8 @@ def fig5(S, out, numbers):
                 ax.text(i, bottom + v / 2, f"{v:.0f}%", ha="center", va="center", fontsize=9)
             bottom += v
     ax.set_xticks(range(len(labels))); ax.set_xticklabels(labels); ax.set_xlabel("Week Interval")
-    ax.set_ylabel("Percentage (%)"); ax.set_ylim(0, 105); ax.legend(loc="upper right")
+    ax.set_ylabel("Percentage (%)"); ax.set_ylim(0, 105)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3, frameon=False)   # above the bars
     fig.savefig(os.path.join(d, "fig5b_outcome_by_timing.png")); plt.close(fig)
     numbers["fig5"] = {"medians": med, "n": {t: sum(v.values()) for t, v in weeks.items()}, "by_bin": shares}
 
@@ -857,6 +919,23 @@ def fig7b(S, out, numbers):
     axes[0].legend(fontsize=9)
     fig.tight_layout(); fig.savefig(os.path.join(out, "figures", "fig7b_checkpoints.png")); plt.close(fig)
     numbers["checkpoints"] = res
+
+    # one file per panel, same data, colours and axis limits; legend only in panel (a)
+    panels = (("a_completion", lambda r: r["metrics"]["completion_rate"], "Completion rate"),
+              ("b_destruction", lambda r: r["metrics"]["destruction_rate"], "Destruction rate"),
+              ("c_praise", p_raise, "$P$(raise), strategic"),
+              ("d_acceptance", lambda r: resp_acc(r, "strategic"), "Acceptance, strategic responder"))
+    limits = [ax.get_ylim() for ax in axes]
+    for (name, fn, ylab), ylim in zip(panels, limits):
+        fig, ax = plt.subplots(figsize=(3.89, 3.29))
+        for k, run in enumerate(("main_s1", "main_s2", "main_s3")):
+            get = lambda e, run=run: S.runs(os.path.join("checkpoints", run), f"ep{e:04d}_f050")
+            errbar(ax, eps, get, fn, cols[k], f"Training run {k + 1}")
+        ax.set_ylim(ylim); ax.set_xlabel("Training episode"); ax.set_ylabel(ylab)
+        if name.startswith("a_"):
+            ax.legend(fontsize=8)
+        fig.tight_layout()
+        fig.savefig(os.path.join(out, "figures", f"fig7_ckpt_{name}.png"), bbox_inches=fig.bbox_inches); plt.close(fig)
 
 
 def fig_sensitivity(S, out, numbers):

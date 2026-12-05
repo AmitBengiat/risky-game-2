@@ -52,18 +52,27 @@ python analysis_revision/fig7_training_progress.py --run runs/train/main_s1 --ou
 
 | Manuscript | File | Produced by |
 |---|---|---|
+| Fig. 1 (schematic) | `schem.png` | built from `fig1_schematic.tex` (TikZ) |
 | Fig. 2 (a-c) | `fig2a_paper_dynamics.png`, `fig2b_utility.png`, `fig2c_network.png` | `paper_outputs.py: fig2` |
-| Fig. 3 | `fig3_utility_distributions.png` | `paper_outputs.py: fig3` |
-| Fig. 4 (a-d) | `fig4a_*.png` ... `fig4d_*.png` | `paper_outputs.py: fig4` |
+| Fig. 3 (11 panels + legend) | `fig3_p000.png` ... `fig3_p100.png`, `fig3_legend.png` | `paper_outputs.py: fig3` (also writes the combined `fig3_utility_distributions.png`) |
+| Fig. 4 (a-d) | `fig4a_initiation_rate.png`, `fig4b_outcome_distribution.png`, `fig4c_response_behavior.png`, `fig4d_success_by_gap.png` | `paper_outputs.py: fig4` |
 | Fig. 5 (a-b) | `fig5a_timing_kde.png`, `fig5b_outcome_by_timing.png` | `paper_outputs.py: fig5` |
 | Fig. 6 | `fig6_lotka_ccdf.png` | `paper_outputs.py: fig6` (fits: `lotka`) |
-| Checkpoints figure | `fig7b_checkpoints.png` | `paper_outputs.py: fig7b` |
-| Sensitivity figure | `fig_sensitivity.png` | `paper_outputs.py: fig_sensitivity` |
-| Training progress (Appendix) | `fig_utility.png`, `fig_completions.png`, `fig_destructions.png`, `fig_completion_rate.png` | `fig7_training_progress.py` |
-| Spillover figure (Appendix) | `fig_spillover_premium.png` | `paper_outputs.py: fig_spillover` |
-| Degree distribution (Appendix) | `fig_initial_degrees.png` | `make_figures.py` |
-| Table 2 and Appendix tables | `tables/*.tex` | `paper_outputs.py: table_*`, `lotka`, `credit_analysis` |
+| Fig. 7 (checkpoints, 4 panels) | `fig7_ckpt_a_completion.png`, `fig7_ckpt_b_destruction.png`, `fig7_ckpt_c_praise.png`, `fig7_ckpt_d_acceptance.png` | `paper_outputs.py: fig7b` (also writes the combined `fig7b_checkpoints.png`) |
+| Fig. 8 (sensitivity) | `fig_sensitivity.png` | `paper_outputs.py: fig_sensitivity` |
+| Fig. 9 (training progress, Appendix) | `fig_utility.png`, `fig_completions.png`, `fig_destructions.png`, `fig_completion_rate.png` | `fig7_training_progress.py --run runs/train/main_s1` |
+| Fig. 10 (initial degrees, Appendix) | `fig_initial_degrees.png` | `plot_fig10.py`, from `initial_degree_hist.csv` written by `initial_degree_hist.py` |
+| Fig. 11 (spillover, Appendix) | `fig_spillover_premium.png` | `paper_outputs.py: fig_spillover` |
+| Table 2 and all other tables | `tables/*.tex` | `paper_outputs.py: table_*`, `lotka`, `credit_analysis` |
 | Numbers quoted in the text | `numbers.json` | `paper_outputs.py` |
+
+```
+python analysis_revision/initial_degree_hist.py --root runs --out runs/out/paper/initial_degree_hist.csv
+python analysis_revision/plot_fig10.py runs/out/paper/initial_degree_hist.csv runs/out/paper/figures/fig_initial_degrees.png 3.0
+```
+
+Confidence intervals: pooled 30-run groups use a two-stage percentile bootstrap (training runs, then evaluation
+seeds within each; B = 4,000); single-policy groups use a t-interval over their seeds.
 
 Main evaluation = pooled over the three training runs (`results/main`, `results/train_seed_2`,
 `results/train_seed_3`) x 10 evaluation seeds = 30 runs per composition (10 greedy runs at 0%).
