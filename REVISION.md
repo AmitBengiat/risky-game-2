@@ -1,5 +1,7 @@
 # Revision pipeline (Scientometrics major revision)
 
+**Release v1.2** (tag `v1.2`) matches the revised manuscript. Trained policies: Zenodo, doi:10.5281/zenodo.24860295. Tag `v1.1` is an earlier state (before pooling theta = 5 in Table 10 / Fig. 11 and before the restyled Figs. 2-7) and is kept unchanged.
+
 Code that produces every result of the revised manuscript. The response letter is in
 `paper/revision/response_letter_v2.md`, and the plan is in `paper/revision/fix_and_run_plan_he.md`.
 
@@ -46,7 +48,8 @@ All figures and tables are produced from the raw results in two steps; nothing i
 
 ```
 python analysis_revision/run_summaries.py --root runs --out runs/out/summaries --workers 12
-python analysis_revision/paper_outputs.py --summaries runs/out/summaries --out runs/out/paper
+python analysis_revision/paper_outputs.py --summaries runs/out/summaries --out runs/out/paper   # --runs defaults to runs/
+python analysis_revision/export_per_seed.py --summaries runs/out/summaries --out runs/out/paper/robustness_per_seed.csv
 python analysis_revision/fig7_training_progress.py --run runs/train/main_s1 --out runs/out/fig7/main_s1
 ```
 
@@ -65,6 +68,7 @@ python analysis_revision/fig7_training_progress.py --run runs/train/main_s1 --ou
 | Fig. 11 (spillover, Appendix) | `fig_spillover_premium.png` | `paper_outputs.py: fig_spillover` |
 | Table 2 and all other tables | `tables/*.tex` | `paper_outputs.py: table_*`, `lotka`, `credit_analysis` |
 | Numbers quoted in the text | `numbers.json` | `paper_outputs.py` |
+| Per-run values of every setting | `robustness_per_seed.csv` | `export_per_seed.py` |
 
 ```
 python analysis_revision/initial_degree_hist.py --root runs --out runs/out/paper/initial_degree_hist.csv

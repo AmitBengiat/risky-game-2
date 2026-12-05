@@ -1102,13 +1102,21 @@ def main(argv=None):
     ap.add_argument("--summaries", default="runs/out/summaries")
     ap.add_argument("--out", default="runs/out/paper")
     ap.add_argument("--skip-lotka", action="store_true")
+    ap.add_argument("--runs", default=None,
+                    help="runs directory with results/ and train/ (default: two levels above --summaries)")
     a = ap.parse_args(argv)
     S = Store(a.summaries)
+    runs = a.runs or os.path.dirname(os.path.dirname(os.path.abspath(a.summaries)))
+    for sub in ("results", "train"):
+        if not os.path.isdir(os.path.join(runs, sub)):
+            raise SystemExit(f"{os.path.join(runs, sub)} not found; pass --runs")
     numbers = {}
     os.makedirs(os.path.join(a.out, "figures"), exist_ok=True)
     for fn in (table_core, table_mixed, table_ultimatum_dynamics, table_benchmarks_ablations, table_variants,
-               credit_analysis, table_sensitivity, table_spillover, table_network, extra_numbers):
+               credit_analysis, table_sensitivity, table_spillover, table_network):
         fn(S, a.out, numbers); print("done", fn.__name__, flush=True)
+    extra_numbers(S, a.out, numbers, results_root=os.path.join(runs, "results"), train_root=os.path.join(runs, "train"))
+    print("done extra_numbers", flush=True)
     fits = {} if a.skip_lotka else lotka(S, a.out, numbers)
     print("done lotka", flush=True)
     for fn in (fig2, fig3, fig4, fig5, fig7b, fig_sensitivity, fig_spillover):
