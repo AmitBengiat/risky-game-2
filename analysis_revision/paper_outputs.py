@@ -72,6 +72,37 @@ def mci(vals):
     return float(v.mean()), float(t975(len(v) - 1) * v.std(ddof=1) / math.sqrt(len(v))), len(v)
 
 
+def t_interval(vals):
+    v = np.array([x for x in map(_clean, vals) if x is not None], float)
+    if len(v) == 0:
+        return float("nan"), float("nan"), 0
+    if len(v) == 1:
+        return float(v[0]), float("nan"), 1
+    return float(v.mean()), float(t975(len(v) - 1) * v.std(ddof=1) / math.sqrt(len(v))), len(v)
+
+
+def mci_blocks(blocks):
+    """Mean and 95% CI half-width for values grouped by training run (one list per run).
+    Several runs: two-stage percentile bootstrap (resample runs, then seeds within each; B replicates;
+    half-width = larger distance from the mean to the bounds). One run: t-interval over its seeds."""
+    blocks = [np.array([x for x in map(_clean, b) if x is not None], float) for b in blocks]
+    blocks = [b for b in blocks if len(b)]
+    if not blocks:
+        return float("nan"), float("nan"), 0
+    allv = np.concatenate(blocks)
+    if len(blocks) == 1:
+        return t_interval(list(allv))
+    rng = np.random.default_rng(0)
+    bm = np.empty(B)
+    for r in range(B):
+        parts = [blocks[j][rng.integers(0, len(blocks[j]), len(blocks[j]))]
+                 for j in rng.integers(0, len(blocks), len(blocks))]
+        bm[r] = np.concatenate(parts).mean()
+    lo, hi = np.percentile(bm, [2.5, 97.5])
+    m = float(allv.mean())
+    return m, float(max(m - lo, hi - m)), len(allv)
+
+
 def diff_ci(a, b):
     """Difference of means a-b with a 95% bootstrap CI (cluster bootstrap for the pooled 30-run groups)."""
     a = [_clean(x) for x in a]; b = [_clean(x) for x in b]
@@ -508,27 +539,51 @@ def table_sensitivity(S, out, numbers):
     numbers["sensitivity"] = num
 
 
-SPILL = [("Baseline (pooled)", None), ("$\\theta=2$", "spill_theta2_s1"), ("$\\alpha=0.25$", "spill_alpha0.25_s1"),
-         ("$\\theta=5$ (run 1)", "spill_theta5_s1"), ("$\\theta=5$ (run 2)", "spill_theta5_s2")]
+SPILL = [("Baseline (pooled)", None), ("$\\theta=2$", ["spill_theta2_s1"]), ("$\\alpha=0.25$", ["spill_alpha0.25_s1"]),
+         ("$\\theta=5$", ["spill_theta5_s1", "spill_theta5_s2"])]
+
+
+def spill_blocks(S, runs, f):
+    """One list of per-seed summaries per training run."""
+    if runs is None:
+        cfg = f"drl_f{int(round(f * 100)):03d}"
+        return [S.runs(g, cfg) for g in ("main", "train_seed_2", "train_seed_3")]
+    return [S.runs("spillover", f"{run}_f{int(round(f * 100)):03d}") for run in runs]
+
+
+def spill_stat(S, runs, f, fn, ci=None):
+    blocks = [[fn(r) for r in b] for b in spill_blocks(S, runs, f)]
+    return (ci or mci_blocks)(blocks if ci is None else [x for b in blocks for x in b])
 SPILL_GREEDY = {"spill_theta2_s1": None, "spill_alpha0.25_s1": "alpha0.25_greedy_f000"}
 
 
 def table_spillover(S, out, numbers):
     rows, num = [], {}
-    for lab, run in SPILL:
-        get = (lambda f: S.main(f)) if run is None else (lambda f, run=run: S.runs("spillover", f"{run}_f{int(f * 100):03d}"))
-        p10 = mci([x * 100 for x in M(get(0.1), "premium_rel")])
-        p50 = mci([x * 100 for x in M(get(0.5), "premium_rel")])
-        c50, c100 = mci(M(get(0.5), "completion_rate")), mci(M(get(1.0), "completion_rate"))
-        raised = mci([r["metrics"]["raised_strategic"] for r in get(0.5)])
-        acc = mci([resp_acc(r, "strategic") for r in get(0.5)])
+    prem = lambda r: r["metrics"]["premium_rel"] * 100 if r["metrics"].get("premium_rel") is not None else None
+    comp = lambda r: r["metrics"]["completion_rate"]
+    raised = lambda r: r["metrics"]["raised_strategic"]
+    acc = lambda r: resp_acc(r, "strategic")
+    term = lambda r: r["types"]["strategic"]["outcomes"].get("terminated", 0)
+    for lab, runs in SPILL:
+        st = lambda f, fn: spill_stat(S, runs, f, fn)
+        p10, p50, c50, c100 = st(0.1, prem), st(0.5, prem), st(0.5, comp), st(1.0, comp)
+        r50, a50, t50, t100 = st(0.5, raised), st(0.5, acc), st(0.5, term), st(1.0, term)
         rows.append(" & ".join([lab, f_ci(*p10[:2], 1), f_ci(*p50[:2], 1), f_ci(*c50[:2]), f_ci(*c100[:2]),
-                                f_num(raised[0], 0), f_num(acc[0], 2)]) + " \\\\")
-        num[lab] = {"p10": p10[:2], "p50": p50[:2], "c50": c50[:2], "c100": c100[:2], "raised50": raised[:2],
-                    "acc50": acc[:2]}
+                                f_num(r50[0], 0), f_num(a50[0], 2)]) + " \\\\")
+        num[lab] = {"p10": p10[:2], "p50": p50[:2], "c50": c50[:2], "c100": c100[:2], "raised50": r50[:2],
+                    "acc50": a50[:2], "terminated_by_strategic50": t50[:2], "terminated_by_strategic100": t100[:2],
+                    "n_training_runs": 3 if runs is None else len(runs)}
+        if runs is not None and len(runs) > 1:          # also a t-interval over all seeds of both runs
+            tt = lambda f, fn: spill_stat(S, runs, f, fn, ci=t_interval)
+            num[lab]["t_interval_over_seeds"] = {
+                "p10": tt(0.1, prem)[:2], "p50": tt(0.5, prem)[:2], "c50": tt(0.5, comp)[:2], "c100": tt(1.0, comp)[:2],
+                "raised50": tt(0.5, raised)[:2], "acc50": tt(0.5, acc)[:2],
+                "terminated_by_strategic50": tt(0.5, term)[:2], "terminated_by_strategic100": tt(1.0, term)[:2],
+                "n_seeds": tt(0.5, comp)[2]}
     write(os.path.join(out, "tables", "spillover.tex"),
           "\\begin{table}[!ht]\n\\centering\n\\caption{Policies retrained under stronger reputational spillover "
-          "($n=10{,}000$; means with 95\\% confidence intervals over 10 runs, 30 for the baseline). Relative utility "
+          "($n=10{,}000$; means with 95\\% confidence intervals: 10 runs of one training run, or two-stage bootstrap over "
+          "training runs and seeds for $\\theta=5$, 2 training runs $\\times$ 10 seeds, and for the baseline, 3 $\\times$ 10). Relative utility "
           "premium at 10\\% and 50\\% strategic agents, completion rate at 50\\% and 100\\%, and, at 50\\%, "
           "ultimatums raised by strategic agents and their acceptance rate as responders.}\n\\label{tab:spillover}\n"
           "\\resizebox{\\textwidth}{!}{%\n\\begin{tabular}{l|cc|cc|cc}\n\\hline\n"
@@ -960,11 +1015,11 @@ def fig_sensitivity(S, out, numbers):
 def fig_spillover(S, out, numbers):
     plt = style()
     labs, p10, p50 = [], [], []
-    for lab, run in SPILL:
-        get = (lambda f: S.main(f)) if run is None else (lambda f, run=run: S.runs("spillover", f"{run}_f{int(f * 100):03d}"))
+    prem = lambda r: r["metrics"]["premium_rel"] * 100 if r["metrics"].get("premium_rel") is not None else None
+    for lab, runs in SPILL:
         labs.append(lab.replace("Baseline (pooled)", "Baseline"))
-        p10.append(mci([x * 100 for x in M(get(0.1), "premium_rel")]))
-        p50.append(mci([x * 100 for x in M(get(0.5), "premium_rel")]))
+        p10.append(spill_stat(S, runs, 0.1, prem))
+        p50.append(spill_stat(S, runs, 0.5, prem))
     fig, ax = plt.subplots(figsize=(9, 4))
     x = np.arange(len(labs))
     ax.errorbar(x - 0.08, [a for a, _, _ in p10], yerr=[b for _, b, _ in p10], fmt="o", color=C_STRAT, capsize=4,
